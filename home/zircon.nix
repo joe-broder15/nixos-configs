@@ -14,6 +14,7 @@
     ./alias.nix
     ./terminator.nix
     ./vscode.nix
+    ./latex.nix
     ./zellij.nix
     ./tmux.nix
     ./opencode.nix
