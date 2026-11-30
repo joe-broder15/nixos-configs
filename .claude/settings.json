@@ -10,7 +10,7 @@
           },
           {
             "type": "command",
-            "command": "nix flake check --no-build --impure >/dev/null 2>&1 || true",
+            "command": "nix flake check --no-build >/dev/null 2>&1 || true",
             "async": true
           }
         ]
