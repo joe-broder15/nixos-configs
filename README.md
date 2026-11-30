@@ -79,3 +79,54 @@ That command uses your personal key at `~/.config/sops/age/keys.txt`. Create one
 - Resilio Sync: `https://resilio.local.clubtropicalexcellent.vip`
 - DDNS Updater: `https://ddns.local.clubtropicalexcellent.vip`
 - Proxmox: `https://proxmox.local.clubtropicalexcellent.vip`
+
+## Cyclops models
+
+`configurations/common/ai-stack.nix` is imported by `homelab-cyclops` only. Plex, qBittorrent, and the rest of `configurations/common/server.nix` are unchanged. The previous single Qwen3.8-Flash-Next llama.cpp preset is gone; this stack is what cyclops serves instead.
+
+llama.cpp (`pkgs.llama-cpp-vulkan`, nixpkgs 1.1.0) listens on `127.0.0.1:8080` in router mode with `models-max = 1`, so one of the GGUF models below is resident at a time. whisper.cpp stays loaded on its own. Nothing in this stack opens a firewall port. nginx on 443 proxies the three TLS vhosts, with a one-hour read timeout.
+
+| Service | Bind | Port | URL |
+| --- | --- | --- | --- |
+| llama.cpp router | `127.0.0.1` | 8080 | `https://llama.local.clubtropicalexcellent.vip` |
+| Open WebUI | `127.0.0.1` | 8083 | `https://openwebui.local.clubtropicalexcellent.vip` |
+| whisper.cpp | `127.0.0.1` | 8084 | `https://whisper.local.clubtropicalexcellent.vip` |
+
+On port 8080 the router picks the model from the JSON `model` field:
+
+| Use | `model` | Endpoint |
+| --- | --- | --- |
+| Chat | `Inkling-2-Mini` | `POST /v1/chat/completions` |
+| Embeddings | `Qwen3-Embedding-4B` | `POST /v1/embeddings` (`pooling = last`) |
+| Decisions | `Clef` | `POST /v1/systemone` (not a chat model) |
+| Speech | `Kokoro-82M` | `POST /v1/audio/speech` (voice `af_heart`, `response_format` `wav` or `pcm`) |
+
+Whisper accepts `POST /v1/audio/transcriptions` as multipart form data with a `file` field. `--convert` runs the upload through ffmpeg, so WebM from a browser works. Open WebUI's microphone and speaker buttons point at these endpoints, and its document embeddings use `Qwen3-Embedding-4B` on the same router. Kokoro rejects OpenAI voice names such as `alloy`. Open WebUI asks for `wav` and transcodes it for playback.
+
+Clef reads the whole prompt in one batch, so `ubatch-size` and `ctx-size` are both 8192. A longer state needs both raised together. Inkling's context is pinned at 16384. Inkling and Clef are text-only: their vision projectors are not downloaded.
+
+### Weights
+
+`ai-models-fetch.service` downloads to `/var/lib/models` on first boot and skips a file whose size and sha256 stamp already match. The sha256 is the file's Hugging Face Git LFS oid. The bytes are not in the Nix store. About 40.4 GiB of files, plus a small hub metadata directory:
+
+| Role | Repo | File | Bytes |
+| --- | --- | --- | --- |
+| Chat | `ggml-org/Inkling-2-Mini-GGUF` | `Inkling-2-Mini-IQ4_NL.gguf` | 17627940768 |
+| Decisions | `ggml-org/Clef-GGUF` | `Clef-Q4_K_M.gguf` | 19540136096 |
+| Embeddings | `Qwen/Qwen3-Embedding-4B-GGUF` | `Qwen3-Embedding-4B-Q8_0.gguf` | 4279660224 |
+| Speech to text | `ggerganov/whisper.cpp` | `ggml-large-v3-turbo.bin` | 1624555275 |
+| Text to speech | `ggml-org/Kokoro-82M-GGUF` | `Kokoro-82M-F32.gguf` | 61774240 |
+| Kokoro voices | `ggml-org/Kokoro-82M-GGUF` | `mmproj-Kokoro-82M-F16.gguf` | 208456512 |
+
+Kokoro's llama.cpp conversion is published as F32 plus an F16 mmproj. The voices are inside the mmproj. There is no smaller official GGUF in that repo.
+
+### Memory
+
+`ttm.pages_limit` and `ttm.page_pool_size` are `27525120` (105 GiB of 4 KiB pages). That is a cap on how much system RAM the iGPU may map, not a reservation. With one llama.cpp model loaded, the resident weights are one row of the table above (Inkling is 16.4 GiB of weights at a 16384 context; Clef is 18.2 GiB). Whisper's 1.5 GiB stays mapped as well. Plex and qBittorrent keep using the rest.
+
+### Manual steps
+
+1. In the MS-S1 MAX BIOS, set the UMA framebuffer to the minimum, 512 MB. Do not carve out a multi-gigabyte framebuffer. A BIOS carveout is hidden from the CPU even when no model is loaded. The kernel parameters above are the GPU budget.
+2. Leave at least 50 GiB free on `/` for `/var/lib/models`.
+3. The listed repos are public, so no token is required. To send one anyway (higher Hugging Face rate limits, or a later gated file), add `huggingface/token` to `secrets/common.yaml` with `sops` and set `services.aiStack.hfTokenKey = "huggingface/token";` in the cyclops config. This repo does not contain that key.
+4. After the first `nixos-rebuild switch`, `systemctl status ai-models-fetch` is the download. llama.cpp and whisper start after it exits 0. A hash or size mismatch deletes that file's stamp and fails the unit; the unit retries. `rm -rf /var/lib/models/<id>` forces one model to download again.

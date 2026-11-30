@@ -41,10 +41,11 @@
       system = "x86_64-linux";
       # Only this package is taken from the pinned nixpkgs. The rest of the
       # system stays on unstable.
-      brave = (import inputs.nixpkgs-brave {
-        inherit system;
-        config.allowUnfree = true;
-      }).brave;
+      brave =
+        (import inputs.nixpkgs-brave {
+          inherit system;
+          config.allowUnfree = true;
+        }).brave;
       homeExtraSpecialArgs = {
         inherit brave;
         chatgptDesktop = chatgpt-desktop.packages.${system}.default;
@@ -70,10 +71,11 @@
             hardware
             software
             sops-nix.nixosModules.sops
-          ] ++ modules;
+          ]
+          ++ modules;
         };
     in
-    {
+    rec {
       nixosConfigurations.homelab-proxmox = mkHost {
         software = ./configurations/homelab/configuration.nix;
         hardware = ./hardware/homelab-proxmox.nix;
@@ -126,5 +128,52 @@
       };
 
       formatter.${system} = pkgs.nixfmt-tree;
+
+      # The script and the router preset are cheap store paths. Building them
+      # checks that the pinned filenames and LFS oids survived into the units.
+      # It does not download weights or build the cyclops system closure.
+      checks.${system}.cyclops-ai-stack =
+        let
+          cyclops = nixosConfigurations.homelab-cyclops;
+          proxmox = nixosConfigurations.homelab-proxmox;
+          params = cyclops.config.boot.kernelParams;
+        in
+        assert nixpkgs.lib.elem "ttm.pages_limit=27525120" params;
+        assert nixpkgs.lib.elem "ttm.page_pool_size=27525120" params;
+        assert cyclops.config.services.llama-cpp.settings.host == "127.0.0.1";
+        assert cyclops.config.services.llama-cpp.settings.port == 8080;
+        assert cyclops.config.services.llama-cpp.settings.models-max == 1;
+        assert cyclops.config.services.llama-cpp.openFirewall == false;
+        assert !(nixpkgs.lib.elem 8080 cyclops.config.networking.firewall.allowedTCPPorts);
+        assert !(nixpkgs.lib.elem 8084 cyclops.config.networking.firewall.allowedTCPPorts);
+        assert proxmox.config.services.llama-cpp.enable == false;
+        pkgs.runCommand "cyclops-ai-stack-check"
+          {
+            fetch = cyclops.config.environment.etc."ai-stack/fetch-models".source;
+            preset = cyclops.config.services.llama-cpp.settings.models-preset;
+          }
+          ''
+            set -euo pipefail
+            grep -F 'Inkling-2-Mini-IQ4_NL.gguf' "$fetch"
+            grep -F 'cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4' "$fetch"
+            grep -F 'Clef-Q4_K_M.gguf' "$fetch"
+            grep -F '06a819954debafc9664ac6bf3898818185d21d7efe36d0f01009d9958bf6e1fd' "$fetch"
+            grep -F 'Qwen3-Embedding-4B-Q8_0.gguf' "$fetch"
+            grep -F 'b60ae5ce2dd6a0b77f82cadf21def1f310a3e10cde380ad0081b07a9d416949d' "$fetch"
+            grep -F 'ggml-large-v3-turbo.bin' "$fetch"
+            grep -F '1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69' "$fetch"
+            grep -F 'Kokoro-82M-F32.gguf' "$fetch"
+            grep -F 'be19298184f1a2577eb20e4689f1e2b315cbf474c39e113f192991fef3c85c6e' "$fetch"
+            grep -F 'mmproj-Kokoro-82M-F16.gguf' "$fetch"
+            grep -F '071d20f53b7c5d64b08a24bff5dfb77c2ea0df843a7c6c2356998a735ec6929d' "$fetch"
+            grep -F 'model=/var/lib/models/inkling/Inkling-2-Mini-IQ4_NL.gguf' "$preset"
+            grep -F 'model=/var/lib/models/clef/Clef-Q4_K_M.gguf' "$preset"
+            grep -F 'model=/var/lib/models/qwen3-embedding-4b/Qwen3-Embedding-4B-Q8_0.gguf' "$preset"
+            grep -F 'pooling=last' "$preset"
+            grep -F 'embedding=true' "$preset"
+            grep -F 'mmproj=/var/lib/models/kokoro/mmproj-Kokoro-82M-F16.gguf' "$preset"
+            grep -F 'tts-voice=af_heart' "$preset"
+            touch "$out"
+          '';
     };
 }

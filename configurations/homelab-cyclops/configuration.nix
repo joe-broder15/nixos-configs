@@ -4,7 +4,7 @@
     # Same sops secret as the Proxmox homelab until this machine has its own.
     # No natExternalInterface: ens18 is that VM's NIC, not this one's.
     (import ../common/wireguard.nix { secretKey = "wireguard_secrets/homelab_proton_vpn_config"; })
-    ./llm.nix
+    ../common/ai-stack.nix
   ];
 
   networking.hostName = "nixos-cyclops";

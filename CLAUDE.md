@@ -21,6 +21,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 ├── flake.lock                             # Pinned input versions for the flake.
 ├── configurations/
 │   ├── common/
+│   │   ├── ai-stack.nix                   # Cyclops local models: llama.cpp Vulkan router (Inkling 2 Mini, Clef, Qwen3-Embedding-4B, Kokoro-82M), whisper.cpp, Open WebUI, a /var/lib/models fetch oneshot, and a 105 GiB ttm GTT cap. Imported by homelab-cyclops only.
 │   │   ├── base.nix                       # Shared base NixOS settings: NetworkManager, timezone, locale/xkb, flakes enabled, unfree allowed, and the pinned stateVersion; imported by homelab, homelab-cyclops, thinkpad, and desktop.
 │   │   ├── crypto.nix                     # Shared SOPS/Age setup: generates an Ed25519 SSH host key and sets it as the sops-nix Age identity; also installs age and sops system packages for manually inspecting/editing sops-encrypted files.
 │   │   ├── domain.nix                     # Defines the shared baseDomain module arg used by proxy.nix and homer.nix.
@@ -39,8 +40,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   ├── homelab/
 │   │   └── configuration.nix              # Proxmox VM: imports ../common/server.nix and ../common/wireguard.nix (NAT out ens18). GRUB on /dev/sda. Hostname homelab-nixos.
 │   ├── homelab-cyclops/
-│   │   ├── configuration.nix              # Imports ../common/server.nix, ../common/wireguard.nix (homelab secret, no NAT), and ./llm.nix. EFI systemd-boot. Hostname nixos-cyclops.
-│   │   └── llm.nix                        # Cyclops-only llama.cpp (Vulkan, boxrunner IQ3_S, 96 GiB GTT cap) and Open WebUI, plus their nginx vhosts and Homer links. Not imported by the Proxmox homelab.
+│   │   └── configuration.nix              # Imports ../common/server.nix, ../common/wireguard.nix (homelab secret, no NAT), and ../common/ai-stack.nix. EFI systemd-boot. Hostname nixos-cyclops.
 │   └── thinkpad/
 │       └── configuration.nix              # ThinkPad T14 desktop config with GNOME/GDM; imports ../common/base.nix, ../common/crypto.nix and ../common/synology.nix for SOPS-managed CIFS credentials, ../common/resilio.nix for Resilio Sync, ../common/hosts.nix, ../common/logitech.nix, ../common/github-cli.nix for sops-rendered gh auth, and ../common/wireguard.nix (client-only, no NAT).
 ├── hardware/
