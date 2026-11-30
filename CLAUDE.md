@@ -41,7 +41,8 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │       └── configuration.nix              # ThinkPad T14 desktop config with GNOME/GDM; imports ../common/base.nix, ../common/crypto.nix and ../common/synology.nix for SOPS-managed CIFS credentials, ../common/resilio.nix for Resilio Sync, ../common/hosts.nix, ../common/logitech.nix, ../common/github-cli.nix for sops-rendered gh auth, and ../common/wireguard.nix (client-only, no NAT).
 ├── hardware/
 │   ├── desktop.nix                        # This machine's nixos-generate-config scan; mkHost takes it as hardware, separate from the software module.
-│   ├── homelab.nix                        # This machine's nixos-generate-config scan; mkHost takes it as hardware, separate from the software module.
+│   ├── homelab-cyclops.nix                # This machine's nixos-generate-config scan; mkHost pairs it with configurations/homelab/configuration.nix as nixosConfigurations.homelab-cyclops.
+│   ├── homelab-proxmox.nix                # This machine's nixos-generate-config scan; mkHost pairs it with configurations/homelab/configuration.nix as nixosConfigurations.homelab-proxmox.
 │   └── thinkpad.nix                       # This machine's nixos-generate-config scan; mkHost takes it as hardware, separate from the software module.
 ├── home/
 │   ├── alias.nix                          # Shell aliases (ll, gs, help, host-age-pubkey, user-age-pubkey, update-sops-keys, hmr, hmp, home, syno, jfu, wg-start, wg-stop, zls, za, zd, zka) imported by zircon.nix.
