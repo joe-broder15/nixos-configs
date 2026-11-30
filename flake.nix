@@ -12,11 +12,6 @@
     sops-nix.url = "github:Mic92/sops-nix";
     # Same reasoning as above: avoid a second, independent nixpkgs evaluation.
     sops-nix.inputs.nixpkgs.follows = "nixpkgs";
-    chatgpt-desktop = {
-      # The Debian installer is stored in Git LFS and must be fetched with it.
-      url = "git+https://github.com/joe-broder15/chatgpt-desktop-nix-flake.git?lfs=1";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     # Grok Bot desktop agent (proprietary .deb, amd64 only).
     grok-bot = {
       url = "github:jordangarrison/grok-bot-flake";
@@ -33,7 +28,6 @@
       nixpkgs,
       home-manager,
       sops-nix,
-      chatgpt-desktop,
       grok-bot,
       ...
     }:
@@ -48,7 +42,6 @@
         }).brave;
       homeExtraSpecialArgs = {
         inherit brave;
-        chatgptDesktop = chatgpt-desktop.packages.${system}.default;
         grokBot = grok-bot.packages.${system}.default;
       };
       # Built explicitly because homeConfigurations.zircon (below) needs a pkgs
