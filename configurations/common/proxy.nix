@@ -2,6 +2,7 @@
   config,
   lib,
   baseDomain,
+  ports,
   ...
 }:
 
@@ -18,10 +19,12 @@ let
   localProxy = port: mkProxy "http://127.0.0.1:${toString port}";
 
   # Simple vhosts: just proxy to a local port, no extra nginx config needed.
+  # Resilio's vhost is the proxied port. The server profile sets the daemon
+  # to that same value; workstations never import this file and stay on listen.
   simplePorts = {
-    plex = 32400; # Plex's fixed default port
-    resilio = 9999; # matches the mkForce below; common/resilio.nix itself sets 9000
-    ddns = 8081; # common/namecheap-ddns-updater.nix's LISTENING_ADDRESS
+    ${ports.plex.host} = ports.plex.port;
+    ${ports.resilio.host} = ports.resilio.proxied;
+    ${ports.ddns.host} = ports.ddns.port;
   };
 in
 {
@@ -37,10 +40,6 @@ in
       NAMECHEAP_API_KEY=${config.sops.placeholder."namecheap_secrets/namecheap_api_key"}
     '';
   };
-
-  # Hosts that import this proxy listen here. ThinkPad and desktop do not
-  # import it, so they keep common/resilio.nix's port 9000.
-  services.resilio.httpListenPort = lib.mkForce 9999;
 
   services.nginx.enable = true;
   services.nginx.recommendedProxySettings = true;
@@ -61,29 +60,27 @@ in
     };
   };
 
-  services.nginx.virtualHosts =
-    lib.mapAttrs' (name: port: lib.nameValuePair "${name}.${baseDomain}" (localProxy port)) simplePorts
-    // {
-      # homer.nix's services.homer module already creates this vhost's serving
-      # config (virtualHost.nginx.enable); this entry only adds TLS to it.
-      "homer.${baseDomain}" = {
-        useACMEHost = baseDomain;
-        forceSSL = true;
-      };
-
-      "qbittorrent.${baseDomain}" = lib.recursiveUpdate (localProxy 8082) {
-        locations."/".extraConfig = ''
-          # If you see timeouts on large responses:
-          proxy_read_timeout 300s;
-          proxy_send_timeout 300s;
-        '';
-      };
-
-      "proxmox.${baseDomain}" = lib.recursiveUpdate (mkProxy "https://192.168.1.100:8006") {
-        locations."/".extraConfig = ''
-          # Proxmox upstream commonly uses a self-signed TLS certificate.
-          proxy_ssl_verify off;
-        '';
-      };
+  services.nginx.virtualHosts = lib.mapAttrs (_: localProxy) simplePorts // {
+    # homer.nix's services.homer module already creates this vhost's serving
+    # config (virtualHost.nginx.enable); this entry only adds TLS to it.
+    ${ports.homer.host} = {
+      useACMEHost = baseDomain;
+      forceSSL = true;
     };
+
+    ${ports.qbittorrent.host} = lib.recursiveUpdate (localProxy ports.qbittorrent.port) {
+      locations."/".extraConfig = ''
+        # If you see timeouts on large responses:
+        proxy_read_timeout 300s;
+        proxy_send_timeout 300s;
+      '';
+    };
+
+    ${ports.proxmox.host} = lib.recursiveUpdate (mkProxy ports.proxmox.upstream) {
+      locations."/".extraConfig = ''
+        # Proxmox upstream commonly uses a self-signed TLS certificate.
+        proxy_ssl_verify off;
+      '';
+    };
+  };
 }

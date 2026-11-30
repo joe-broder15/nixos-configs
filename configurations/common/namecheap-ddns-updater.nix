@@ -1,7 +1,12 @@
 # domain is passed in directly (not a secret); only the account password is
 # sops-sourced. Provider is hardcoded since this host only updates Namecheap.
 { domain }:
-{ config, pkgs, ... }:
+{
+  config,
+  pkgs,
+  ports,
+  ...
+}:
 
 {
   environment.systemPackages = [ pkgs.ddns-updater ];
@@ -35,8 +40,8 @@
       # Left verbose since this service is low-traffic and mainly useful when
       # DNS updates silently fail.
       LOG_LEVEL = "debug";
-      # Port 8081 is referenced directly by common/proxy.nix's reverse proxy.
-      LISTENING_ADDRESS = ":8081";
+      # Same port the reverse proxy reads from ports.nix.
+      LISTENING_ADDRESS = ":${toString ports.ddns.port}";
     };
   };
 }

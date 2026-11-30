@@ -7,17 +7,17 @@ NixOS and Home Manager configs for this homelab, built as a flake.
 | Output | Software | Hardware | Hostname |
 | --- | --- | --- | --- |
 | `homelab-proxmox` | `configurations/homelab/configuration.nix` | `hardware/homelab-proxmox.nix` | `homelab-nixos` |
-| `homelab-cyclops` | `configurations/homelab-cyclops/configuration.nix` | `hardware/homelab-cyclops.nix` | `nixos-cyclops` |
+| `cyclops` | `configurations/cyclops/configuration.nix` | `hardware/cyclops.nix` | `cyclops` |
 | `thinkpad` | `configurations/thinkpad/configuration.nix` | `hardware/thinkpad.nix` | `thinkpad-nixos` |
 | `desktop` | `configurations/desktop/configuration.nix` | `hardware/desktop.nix` | `desktop-nixos` |
 
-Both homelab hosts import `configurations/common/server.nix` (packages, Plex, qBittorrent, ClamAV, firewall, user, proxy, Homer, and DDNS). Hostname, boot loader, and WireGuard stay in each host file. ThinkPad and desktop share a GNOME profile; desktop adds the NVIDIA driver.
+cyclops and the Proxmox homelab import `configurations/common/server.nix` (packages, Plex, qBittorrent, ClamAV, firewall, user, proxy, Homer, and DDNS). Hostname, boot loader, and WireGuard stay in each host file. ThinkPad and desktop import `configurations/common/workstation.nix`; Firefox is ThinkPad-only, and desktop adds the NVIDIA driver and DualShock udev rules.
 
 ## Rebuild
 
 ```sh
 sudo nixos-rebuild switch --flake /path/to/nixos-configs#homelab-proxmox
-sudo nixos-rebuild switch --flake /path/to/nixos-configs#homelab-cyclops
+sudo nixos-rebuild switch --flake /path/to/nixos-configs#cyclops
 sudo nixos-rebuild switch --flake /path/to/nixos-configs#thinkpad
 sudo nixos-rebuild switch --flake /path/to/nixos-configs#desktop
 ```
@@ -39,8 +39,7 @@ home-manager switch --flake /path/to/nixos-configs#zircon
 NixOS generates `/etc/nix/nix.conf`, so don't edit that file. The first rebuild passes the setting on the command instead:
 
 ```sh
-sudo NIX_CONFIG="experimental-features = nix-command flakes" \
-  nixos-rebuild switch --flake /path/to/nixos-configs#homelab-cyclops
+sudo NIX_CONFIG="experimental-features = nix-command flakes" nixos-rebuild switch --flake <path>#cyclops
 ```
 
 `configurations/common/base.nix` sets `nix.settings.experimental-features` for every host, so that switch writes flakes into the generated `nix.conf` and later rebuilds don't need `NIX_CONFIG`.
@@ -82,7 +81,7 @@ That command uses your personal key at `~/.config/sops/age/keys.txt`. Create one
 
 ## Cyclops models
 
-`configurations/common/ai-stack.nix` is imported by `homelab-cyclops` only. Plex, qBittorrent, and the rest of `configurations/common/server.nix` are unchanged. The previous single Qwen3.8-Flash-Next llama.cpp preset is gone; this stack is what cyclops serves instead.
+`configurations/common/ai-stack.nix` is imported by `cyclops` only. Plex, qBittorrent, and the rest of `configurations/common/server.nix` are unchanged. The previous single Qwen3.8-Flash-Next llama.cpp preset is gone; this stack is what cyclops serves instead.
 
 llama.cpp (`pkgs.llama-cpp-vulkan`, nixpkgs 1.1.0) listens on `127.0.0.1:8080` in router mode with `models-max = 1`, so one of the GGUF models below is resident at a time. That package ships without a web UI, so `--path` serves the prebuilt Llama Chat assets for build 12359. whisper.cpp stays loaded on its own. Nothing in this stack opens a firewall port. nginx on 443 proxies the three TLS vhosts, with a one-hour read timeout.
 
