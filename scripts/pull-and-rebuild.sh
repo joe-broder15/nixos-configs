@@ -6,7 +6,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if [[ $# -ne 1 ]]; then
   echo "Usage: $0 <nixosConfiguration-name>" >&2
-  echo "Example: $0 homelab" >&2
+  echo "Example: $0 homelab-proxmox" >&2
   exit 1
 fi
 

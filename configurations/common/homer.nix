@@ -1,4 +1,4 @@
-{ baseDomain, ... }: # supplied by domain.nix's _module.args, shared with proxy.nix
+{ baseDomain, ... }: # supplied by common/domain.nix's _module.args, shared with common/proxy.nix
 
 let
   # Pulls icons from an external CDN at render time — no local asset caching.

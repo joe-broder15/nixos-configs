@@ -16,32 +16,36 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   └── workflows/
 │       └── flake-check.yml                # Runs `nix flake check` on pull requests and pushes to main.
 ├── .sops.yaml                             # SOPS creation rules and public Age recipients for encrypted files under secrets/.
-├── README.md                              # Repo overview, supporting files, services, and workflow docs.
+├── README.md                              # Short repo overview, rebuild commands, and new-host bootstrap (flakes, unfree, Age keys).
 ├── flake.nix                              # Defines NixOS/Home Manager outputs and imports sops-nix; mkHost takes a software module and a hardware file as separate arguments.
 ├── flake.lock                             # Pinned input versions for the flake.
 ├── configurations/
 │   ├── common/
-│   │   ├── base.nix                       # Shared base NixOS settings: NetworkManager, timezone, locale/xkb, flakes enabled, unfree allowed, and the pinned stateVersion; imported by all three hosts (homelab, thinkpad, desktop).
+│   │   ├── base.nix                       # Shared base NixOS settings: NetworkManager, timezone, locale/xkb, flakes enabled, unfree allowed, and the pinned stateVersion; imported by homelab, homelab-cyclops, thinkpad, and desktop.
 │   │   ├── crypto.nix                     # Shared SOPS/Age setup: generates an Ed25519 SSH host key and sets it as the sops-nix Age identity; also installs age and sops system packages for manually inspecting/editing sops-encrypted files.
+│   │   ├── domain.nix                     # Defines the shared baseDomain module arg used by proxy.nix and homer.nix.
 │   │   ├── github-cli.nix                 # Renders zircon's gh hosts.yml from sops (github_secrets/gh_token) so the GitHub CLI is logged in as joe-broder15 without `gh auth login`; imported by thinkpad and desktop.
+│   │   ├── homer.nix                      # Homer dashboard config listing links to other services; imported by homelab and homelab-cyclops.
 │   │   ├── hosts.nix                      # Static hosts-file entries for proxmox.local and homelab.local (synology.local comes from common/synology.nix); imported by thinkpad and desktop.
 │   │   ├── logitech.nix                   # Enables hardware.bluetooth and hardware.logitech.wireless plus programs.solaar, so Solaar can manage Logitech peripherals (e.g. MX Master mouse, MX Keys keyboard) via Unifying receiver or Bluetooth; imported by thinkpad and desktop.
-│   │   ├── namecheap-ddns-updater.nix      # DDNS Updater package and services.ddns-updater block: { domain }: { ... } takes domain as a parameter, hardcodes provider to "namecheap", and sources only the account password from sops-nix; imported only by homelab.
-│   │   ├── resilio.nix                    # Reusable resilio-sync component: web-UI-managed services.resilio, license and WebUI creds sourced from sops-nix, /resilio-shared-folders created via tmpfiles; imported by homelab, thinkpad, and desktop. Listens on 127.0.0.1:9000; homelab forces that port to 9999 so its nginx proxy still matches.
+│   │   ├── namecheap-ddns-updater.nix      # DDNS Updater package and services.ddns-updater block: { domain }: { ... } takes domain as a parameter, hardcodes provider to "namecheap", and sources only the account password from sops-nix; imported by homelab and homelab-cyclops.
+│   │   ├── proxy.nix                      # nginx reverse proxy and ACME wildcard certificate config; imported by homelab and homelab-cyclops. Forces services.resilio.httpListenPort to 9999.
+│   │   ├── resilio.nix                    # Reusable resilio-sync component: web-UI-managed services.resilio, license and WebUI creds sourced from sops-nix, /resilio-shared-folders created via tmpfiles; imported by homelab, homelab-cyclops, thinkpad, and desktop. Listens on 127.0.0.1:9000 unless common/proxy.nix forces 9999.
+│   │   ├── server.nix                     # Shared homelab profile (packages, qBittorrent, Plex, ClamAV, firewall, user, plus base/crypto/synology/resilio/domain/proxy/homer/DDNS); imported by homelab and homelab-cyclops.
 │   │   ├── synology.nix                   # Shared CIFS mount for //synology.local/Library1, with credentials rendered by sops-nix.
 │   │   └── wireguard.nix                  # Reusable wg0 client component: { secretKey, natExternalInterface ? null }: owns wireguard-tools, its sops-nix secret, and networking.wg-quick config; adds networking.nat only when natExternalInterface is set.
 │   ├── desktop/
 │   │   └── configuration.nix              # Desktop-class machine config with GNOME/GDM, same profile as ../thinkpad/configuration.nix plus NVIDIA GPU support (RTX 2080 Super via hardware.nvidia, proprietary driver); imports ../common/base.nix, ../common/crypto.nix and ../common/synology.nix for SOPS-managed CIFS credentials, ../common/resilio.nix for Resilio Sync, ../common/hosts.nix, ../common/logitech.nix, ../common/github-cli.nix for sops-rendered gh auth, and ../common/wireguard.nix (client-only, no NAT; own WireGuard secret, separate from thinkpad's).
 │   ├── homelab/
-│   │   ├── configuration.nix              # Main host module: packages, networking, users, and service options; imports ../common/base.nix, ../common/crypto.nix and ../common/synology.nix for SOPS-managed CIFS credentials, ../common/resilio.nix (sops license and WebUI; httpListenPort mkForce 9999), (import ../common/namecheap-ddns-updater.nix { domain = "ddns.clubtropicalexcellent.vip"; }) for its sops-nix wiring, and ../common/wireguard.nix (with NAT out ens18).
-│   │   ├── domain.nix                     # Defines the shared baseDomain module arg used by proxy.nix and homer.nix.
-│   │   ├── homer.nix                      # Homer dashboard config listing links to other services.
-│   │   └── proxy.nix                      # nginx reverse proxy and ACME wildcard certificate config.
+│   │   └── configuration.nix              # Proxmox VM: imports ../common/server.nix and ../common/wireguard.nix (NAT out ens18). GRUB on /dev/sda. Hostname homelab-nixos.
+│   ├── homelab-cyclops/
+│   │   └── configuration.nix              # Imports ../common/server.nix and ../common/wireguard.nix (homelab secret, no NAT). EFI systemd-boot. Hostname nixos-cyclops.
 │   └── thinkpad/
 │       └── configuration.nix              # ThinkPad T14 desktop config with GNOME/GDM; imports ../common/base.nix, ../common/crypto.nix and ../common/synology.nix for SOPS-managed CIFS credentials, ../common/resilio.nix for Resilio Sync, ../common/hosts.nix, ../common/logitech.nix, ../common/github-cli.nix for sops-rendered gh auth, and ../common/wireguard.nix (client-only, no NAT).
 ├── hardware/
 │   ├── desktop.nix                        # This machine's nixos-generate-config scan; mkHost takes it as hardware, separate from the software module.
-│   ├── homelab.nix                        # This machine's nixos-generate-config scan; mkHost takes it as hardware, separate from the software module.
+│   ├── homelab-cyclops.nix                # This machine's nixos-generate-config scan; mkHost pairs it with configurations/homelab-cyclops/configuration.nix as nixosConfigurations.homelab-cyclops.
+│   ├── homelab-proxmox.nix                # This machine's nixos-generate-config scan; mkHost pairs it with configurations/homelab/configuration.nix as nixosConfigurations.homelab-proxmox.
 │   └── thinkpad.nix                       # This machine's nixos-generate-config scan; mkHost takes it as hardware, separate from the software module.
 ├── home/
 │   ├── alias.nix                          # Shell aliases (ll, gs, help, host-age-pubkey, user-age-pubkey, update-sops-keys, hmr, hmp, home, syno, jfu, wg-start, wg-stop, zls, za, zd, zka) imported by zircon.nix.
@@ -55,7 +59,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   ├── zellij.nix                         # Zellij config (Dracula theme, full pane frames, no zsh auto-start) with a zellaude tab bar (Claude Code activity per tab; pinned release wasm, jq for its hook) on top and a zjstatus (nixpkgs zellijPlugins) + zjstatus-hints (pinned release wasm) keybinding-hints bar on the bottom; imported by zircon.nix.
 │   └── zircon.nix                         # Home Manager module for the zircon user (shared by standalone + thinkpad + desktop); imports shell.nix, gtk.nix, alias.nix, terminator.nix, vscode.nix, latex.nix, zellij.nix, tmux.nix, and opencode.nix; configures alacritty as the terminal (programs.alacritty: Dracula theme, GohuFont 11 Nerd Font Mono, beam cursor); sets the GNOME top-bar clock to 12-hour format (dconf clock-format); bootstraps Spacemacs into ~/.emacs.d on first activation (home.activation.installSpacemacs) alongside the emacs package.
 ├── secrets/
-│   └── common.yaml                        # SOPS-encrypted shared secrets: Synology CIFS credentials (homelab, thinkpad, and desktop), Namecheap API credentials (homelab proxy.nix ACME DNS challenge), the OpenAI API key (llm_providers/openai_key, no longer used), the Discord bot token/allowed user ID (discord_secrets, no longer used), and the OpenClaw gateway token (openclaw/gateway_token, no longer used), per-host WireGuard wg0 configs (homelab, thinkpad, and desktop, common/wireguard.nix), the DDNS Updater Namecheap account password (common/namecheap-ddns-updater.nix, used by homelab; domain and provider are no longer sops-sourced), and Resilio Sync's license/WebUI credentials (common/resilio.nix, used by homelab, thinkpad, and desktop), and the GitHub CLI PAT (github_secrets/gh_token, common/github-cli.nix, used by thinkpad and desktop).
+│   └── common.yaml                        # SOPS-encrypted shared secrets: Synology CIFS credentials (homelab, thinkpad, and desktop), Namecheap API credentials (common/proxy.nix ACME DNS challenge), the OpenAI API key (llm_providers/openai_key, no longer used), the Discord bot token/allowed user ID (discord_secrets, no longer used), and the OpenClaw gateway token (openclaw/gateway_token, no longer used), per-host WireGuard wg0 configs (homelab, thinkpad, and desktop, common/wireguard.nix), the DDNS Updater Namecheap account password (common/namecheap-ddns-updater.nix, used by homelab and homelab-cyclops; domain and provider are no longer sops-sourced), and Resilio Sync's license/WebUI credentials (common/resilio.nix, used by homelab, homelab-cyclops, thinkpad, and desktop), and the GitHub CLI PAT (github_secrets/gh_token, common/github-cli.nix, used by thinkpad and desktop).
 └── scripts/
     ├── pull-and-rebuild.sh                # Pulls latest changes and runs nixos-rebuild switch for a given configuration.
     ├── pull-and-rebuild-home.sh           # Pulls latest changes and runs home-manager switch for a given home configuration.

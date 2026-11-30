@@ -74,9 +74,14 @@
         };
     in
     {
-      nixosConfigurations.homelab = mkHost {
+      nixosConfigurations.homelab-proxmox = mkHost {
         software = ./configurations/homelab/configuration.nix;
-        hardware = ./hardware/homelab.nix;
+        hardware = ./hardware/homelab-proxmox.nix;
+      };
+
+      nixosConfigurations.homelab-cyclops = mkHost {
+        software = ./configurations/homelab-cyclops/configuration.nix;
+        hardware = ./hardware/homelab-cyclops.nix;
       };
 
       nixosConfigurations.thinkpad = mkHost {
