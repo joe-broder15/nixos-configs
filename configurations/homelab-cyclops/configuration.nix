@@ -18,7 +18,7 @@
     (import ../common/wireguard.nix { secretKey = "wireguard_secrets/homelab_proton_vpn_config"; })
   ];
 
-  networking.hostName = "homelab-cyclops-nixos";
+  networking.hostName = "nixos-cyclops";
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;

@@ -16,7 +16,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   └── workflows/
 │       └── flake-check.yml                # Runs `nix flake check` on pull requests and pushes to main.
 ├── .sops.yaml                             # SOPS creation rules and public Age recipients for encrypted files under secrets/.
-├── README.md                              # Repo overview, supporting files, services, and workflow docs.
+├── README.md                              # Short repo overview, rebuild commands, and new-host bootstrap (flakes, unfree, Age keys).
 ├── flake.nix                              # Defines NixOS/Home Manager outputs and imports sops-nix; mkHost takes a software module and a hardware file as separate arguments.
 ├── flake.lock                             # Pinned input versions for the flake.
 ├── configurations/
@@ -38,7 +38,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   ├── homelab/
 │   │   └── configuration.nix              # Proxmox VM host module: packages, networking, users, and service options; imports ../common/base.nix, ../common/crypto.nix, ../common/synology.nix, ../common/resilio.nix, ../common/domain.nix, ../common/proxy.nix, ../common/homer.nix, namecheap-ddns-updater.nix for ddns.clubtropicalexcellent.vip, and ../common/wireguard.nix (NAT out ens18). GRUB on /dev/sda. Hostname homelab-nixos.
 │   ├── homelab-cyclops/
-│   │   └── configuration.nix              # Same service profile as ../homelab/configuration.nix, importing the same common proxy, homer, domain, and DDNS modules. EFI systemd-boot. WireGuard uses the homelab secret with no NAT. Hostname homelab-cyclops-nixos.
+│   │   └── configuration.nix              # Same service profile as ../homelab/configuration.nix, importing the same common proxy, homer, domain, and DDNS modules. EFI systemd-boot. WireGuard uses the homelab secret with no NAT. Hostname nixos-cyclops.
 │   └── thinkpad/
 │       └── configuration.nix              # ThinkPad T14 desktop config with GNOME/GDM; imports ../common/base.nix, ../common/crypto.nix and ../common/synology.nix for SOPS-managed CIFS credentials, ../common/resilio.nix for Resilio Sync, ../common/hosts.nix, ../common/logitech.nix, ../common/github-cli.nix for sops-rendered gh auth, and ../common/wireguard.nix (client-only, no NAT).
 ├── hardware/
