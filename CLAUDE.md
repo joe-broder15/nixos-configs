@@ -39,7 +39,8 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   ├── homelab/
 │   │   └── configuration.nix              # Proxmox VM: imports ../common/server.nix and ../common/wireguard.nix (NAT out ens18). GRUB on /dev/sda. Hostname homelab-nixos.
 │   ├── homelab-cyclops/
-│   │   └── configuration.nix              # Imports ../common/server.nix and ../common/wireguard.nix (homelab secret, no NAT). EFI systemd-boot. Hostname nixos-cyclops.
+│   │   ├── configuration.nix              # Imports ../common/server.nix, ../common/wireguard.nix (homelab secret, no NAT), and ./llm.nix. EFI systemd-boot. Hostname nixos-cyclops.
+│   │   └── llm.nix                        # Cyclops-only llama.cpp (Vulkan, boxrunner IQ3_S, 96 GiB GTT cap) and Open WebUI, plus their nginx vhosts and Homer links. Not imported by the Proxmox homelab.
 │   └── thinkpad/
 │       └── configuration.nix              # ThinkPad T14 desktop config with GNOME/GDM; imports ../common/base.nix, ../common/crypto.nix and ../common/synology.nix for SOPS-managed CIFS credentials, ../common/resilio.nix for Resilio Sync, ../common/hosts.nix, ../common/logitech.nix, ../common/github-cli.nix for sops-rendered gh auth, and ../common/wireguard.nix (client-only, no NAT).
 ├── hardware/
