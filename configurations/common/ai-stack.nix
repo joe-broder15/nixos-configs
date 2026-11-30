@@ -340,9 +340,19 @@ in
         settings = {
           host = "127.0.0.1";
           port = llamaPort;
-          # One llama.cpp model resident at a time. Whisper stays up on its
-          # own; it is not part of this router.
-          models-max = 1;
+          # Keep Inkling (chat, with its mmproj), Qwen3-Embedding-4B, and
+          # Kokoro loaded together. Clef is the fourth preset. Whisper is a
+          # separate process and is not one of these slots.
+          #
+          # llama.cpp v1.1.0 (this flake's llama-cpp) does not refuse the
+          # fourth model. server_models_sched::tick calls pick_victim
+          # (tools/server/server-models-sched.cpp) and unloads the idle model
+          # with the oldest last_used, which is LRU. pick_victim skips a
+          # model whose req_count is not 0, so an in-flight proxied request
+          # is not unloaded. ensure_model_ready waits on the queue until a
+          # request ends and tick runs again. models-memory-margin stays at
+          # its default of 0, so only this count applies.
+          models-max = 3;
           models-preset = modelsPreset;
           path = llamaUi;
         };
