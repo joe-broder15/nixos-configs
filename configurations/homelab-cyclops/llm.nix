@@ -23,6 +23,15 @@ let
   # dashboard-icons has open-webui; it has no llama.cpp logo.
   logo = name: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${name}.png";
 
+  # nixpkgs llama-cpp 1.1.0 (build 12359) ships without embedded UI assets, so
+  # GET / is llama-server's JSON 404. Serve the matching prebuilt Llama Chat.
+  # Bump the tag if a flake update changes LLAMA_BUILD_NUMBER in the package.
+  llamaUi = pkgs.fetchzip {
+    url = "https://huggingface.co/buckets/ggml-org/llama-ui/resolve/b12359/dist.tar.gz";
+    hash = "sha256-Zs9zXIYP2/r4vJQWoKokbRsLj3FfOKmdPn4LK8/Qaes=";
+    stripRoot = false;
+  };
+
   # Same TLS shape as common/proxy.nix's localProxy, plus a long read timeout
   # so a generation is not cut off. Both backends stay on localhost.
   localProxy = port: {
@@ -92,6 +101,7 @@ in
       port = llamaPort;
       models-max = 1;
       models-preset = modelsPreset;
+      path = llamaUi;
     };
   };
 
