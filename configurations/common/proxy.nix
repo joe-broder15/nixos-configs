@@ -20,7 +20,7 @@ let
   # Simple vhosts: just proxy to a local port, no extra nginx config needed.
   simplePorts = {
     plex = 32400; # Plex's fixed default port
-    resilio = 9999; # must match configuration.nix's mkForce of services.resilio.httpListenPort
+    resilio = 9999; # matches the mkForce below; common/resilio.nix itself sets 9000
     ddns = 8081; # common/namecheap-ddns-updater.nix's LISTENING_ADDRESS
   };
 in
@@ -37,6 +37,10 @@ in
       NAMECHEAP_API_KEY=${config.sops.placeholder."namecheap_secrets/namecheap_api_key"}
     '';
   };
+
+  # Hosts that import this proxy listen here. ThinkPad and desktop do not
+  # import it, so they keep common/resilio.nix's port 9000.
+  services.resilio.httpListenPort = lib.mkForce 9999;
 
   services.nginx.enable = true;
   services.nginx.recommendedProxySettings = true;

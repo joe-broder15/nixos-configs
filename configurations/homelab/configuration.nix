@@ -1,8 +1,4 @@
-{
-  pkgs,
-  lib,
-  ...
-}:
+{ pkgs, ... }:
 
 {
   imports = [
@@ -11,9 +7,9 @@
     ../common/synology.nix
     ../common/resilio.nix
     # domain.nix supplies the baseDomain module arg consumed by proxy.nix and homer.nix.
-    ./domain.nix
-    ./proxy.nix
-    ./homer.nix
+    ../common/domain.nix
+    ../common/proxy.nix
+    ../common/homer.nix
     (import ../common/namecheap-ddns-updater.nix { domain = "ddns.clubtropicalexcellent.vip"; })
     (import ../common/wireguard.nix {
       secretKey = "wireguard_secrets/homelab_proton_vpn_config";
@@ -54,7 +50,7 @@
       enable = true;
       openFirewall = true;
       user = "user";
-      webuiPort = 8082; # must match proxy.nix's simplePorts.qbittorrent
+      webuiPort = 8082; # must match common/proxy.nix's qbittorrent vhost
     };
 
     plex = {
@@ -62,10 +58,6 @@
       user = "user";
       openFirewall = true; # opens Plex's fixed default port (32400)
     };
-
-    # common/resilio.nix sets this to 9000 at normal priority (thinkpad and
-    # desktop keep that). Homelab's nginx proxies 9999, so override only here.
-    resilio.httpListenPort = lib.mkForce 9999;
 
     clamav = {
       scanner.enable = true;

@@ -80,7 +80,7 @@
       };
 
       nixosConfigurations.homelab-cyclops = mkHost {
-        software = ./configurations/homelab/configuration.nix;
+        software = ./configurations/homelab-cyclops/configuration.nix;
         hardware = ./hardware/homelab-cyclops.nix;
       };
 
