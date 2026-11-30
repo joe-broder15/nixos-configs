@@ -143,9 +143,7 @@
           cyclops.config.services.searx.environmentFile == cyclops.config.sops.templates."searxng.env".path;
         assert nixpkgs.lib.hasInfix "SEARXNG_SECRET=" cyclops.config.sops.templates."searxng.env".content;
         assert cyclops.config.sops.secrets ? "searxng/secret";
-        # The key is not in secrets/common.yaml yet. The sopsfile build check
-        # would reject the system closure until Joe adds it.
-        assert cyclops.config.sops.validateSopsFiles == false;
+        assert cyclops.config.sops.validateSopsFiles == true;
         assert proxmox.config.sops.validateSopsFiles == true;
         assert cyclops.config.services.searx.settings.server.bind_address == "127.0.0.1";
         assert cyclops.config.services.searx.settings.server.port == 8888;

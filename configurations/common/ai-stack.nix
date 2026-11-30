@@ -518,13 +518,8 @@ in
         };
       };
 
-      # The value is not in secrets/common.yaml yet. Joe adds searxng/secret
-      # with sops before the first switch. sops-nix otherwise refuses to
-      # build the system: its sopsfile check requires every declared key to
-      # exist. This host cannot encrypt the value here, so that build check
-      # is off. Activation still decrypts the file and fails if the key is
-      # missing. Set validateSopsFiles back to true after the key exists.
-      sops.validateSopsFiles = false;
+      # searxng/secret is in secrets/common.yaml. The store copy of this
+      # file keeps the sops placeholder. Activation writes the real value.
       sops.secrets."searxng/secret" = { };
       sops.templates."searxng.env" = {
         restartUnits = [ "searx.service" ];
