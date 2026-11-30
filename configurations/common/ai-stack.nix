@@ -1,4 +1,4 @@
-# Local model servers for a Strix Halo box (cyclops). Imported by
+# Local model servers and SearXNG for a Strix Halo box (cyclops). Imported by
 # cyclops only: the Proxmox homelab shares server.nix, proxy.nix,
 # and homer.nix, so the vhosts and dashboard links live here.
 #
@@ -23,6 +23,10 @@ let
   llamaPort = 8080;
   openWebuiPort = 8083;
   whisperPort = 8084;
+  # Upstream SearXNG default. 8080-8084 are llama.cpp, DDNS, qBittorrent,
+  # Open WebUI, and whisper.cpp.
+  searxPort = 8888;
+  searxHost = "searxng.${baseDomain}";
 
   modelsRoot = "/var/lib/models";
 
@@ -468,13 +472,72 @@ in
           AUDIO_TTS_OPENAI_PARAMS = builtins.toJSON {
             response_format = "wav";
           };
+          # Open WebUI 0.13.4 (this nixpkgs pin) reads these names.
+          # The query URL is the local server. This version still accepts
+          # the <query> form: it strips the query string and sends format=json.
+          ENABLE_WEB_SEARCH = "True";
+          WEB_SEARCH_ENGINE = "searxng";
+          SEARXNG_QUERY_URL = "http://127.0.0.1:${toString searxPort}/search?q=<query>";
         };
+      };
+
+      # Private SearXNG for Open WebUI and a browser on the LAN.
+      # The built-in HTTP server is the module's LAN path. uWSGI stays off.
+      # settings.yml in the Nix store contains the literal $SEARXNG_SECRET.
+      # searx-init substitutes the sops value at activation. SearXNG also
+      # overwrites server.secret_key from that same environment variable.
+      services.searx = {
+        enable = true;
+        package = pkgs.searxng;
+        openFirewall = false;
+        redisCreateLocally = true;
+        environmentFile = config.sops.templates."searxng.env".path;
+        settings = {
+          server = {
+            bind_address = "127.0.0.1";
+            port = searxPort;
+            base_url = "https://${searxHost}/";
+            secret_key = "$SEARXNG_SECRET";
+            limiter = true;
+            public_instance = false;
+          };
+          search.formats = [
+            "html"
+            "json"
+          ];
+        };
+        # JSON requests are capped at 4 per hour per IP (API_MAX in this
+        # SearXNG). Open WebUI calls 127.0.0.1 directly, so that address is
+        # on the pass list and is not counted. Browsers arrive through nginx.
+        # The default trusted proxy list already includes 127.0.0.0/8, so the
+        # limiter sees the browser address. link_token stays at its default
+        # (false). A link token rejects a client that did not load the HTML
+        # page, and that would block the Open WebUI API.
+        limiterSettings = {
+          botdetection.ip_lists.pass_ip = [ "127.0.0.1" ];
+        };
+      };
+
+      # The value is not in secrets/common.yaml yet. Joe adds searxng/secret
+      # with sops before the first switch. sops-nix otherwise refuses to
+      # build the system: its sopsfile check requires every declared key to
+      # exist. This host cannot encrypt the value here, so that build check
+      # is off. Activation still decrypts the file and fails if the key is
+      # missing. Set validateSopsFiles back to true after the key exists.
+      sops.validateSopsFiles = false;
+      sops.secrets."searxng/secret" = { };
+      sops.templates."searxng.env" = {
+        restartUnits = [ "searx.service" ];
+        content = ''
+          SEARXNG_SECRET=${config.sops.placeholder."searxng/secret"}
+        '';
       };
 
       systemd.services.open-webui = {
         after = [
           "llama-cpp.service"
           "whisper-cpp.service"
+          "searx.service"
         ];
         # pydub transcodes Kokoro's wav to mp3 and shells out to ffmpeg.
         path = [ pkgs.ffmpeg-headless ];
@@ -484,6 +547,7 @@ in
         "llama.${baseDomain}" = localProxy llamaPort;
         "openwebui.${baseDomain}" = localProxy openWebuiPort;
         "whisper.${baseDomain}" = localProxy whisperPort;
+        ${searxHost} = localProxy searxPort;
       };
 
       # settings.services is a YAML list, so this concatenates with common/homer.nix
@@ -502,6 +566,11 @@ in
               name = "Open WebUI";
               logo = logo "open-webui";
               url = "https://openwebui.${baseDomain}";
+            }
+            {
+              name = "SearXNG";
+              logo = logo "searxng";
+              url = "https://${searxHost}";
             }
             {
               name = "Whisper";
