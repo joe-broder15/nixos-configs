@@ -49,6 +49,7 @@
     tree
     fastfetch
     gparted
+    popsicle
     htop
     solaar
     emacs
