@@ -7,7 +7,7 @@
       secretKey = "wireguard_secrets/homelab_proton_vpn_config";
       qbittorrentOnly = true;
     })
-    ./llm.nix
+    ../common/ai-stack.nix
   ];
 
   networking.hostName = "nixos-cyclops";
