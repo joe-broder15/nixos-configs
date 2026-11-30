@@ -55,8 +55,8 @@ let
   models = [
     {
       # https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF
-      # Source checkpoint: thinkingmachines/Inkling-2-Mini. Text only here;
-      # the vision projector is a separate file and is not downloaded.
+      # Source checkpoint: thinkingmachines/Inkling-2-Mini.
+      # The Q8_0 projector is the next entry.
       id = "inkling";
       repo = "ggml-org/Inkling-2-Mini-GGUF";
       file = "Inkling-2-Mini-IQ4_NL.gguf";
@@ -64,13 +64,13 @@ let
       sha256 = "cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4";
     }
     {
-      # https://huggingface.co/bartowski/Qwen3.8-27B-GGUF
-      # Single-file Q4_K_M. The repo also ships an mmproj; this stack does not.
-      id = "qwen3.8-27b";
-      repo = "bartowski/Qwen3.8-27B-GGUF";
-      file = "Qwen3.8-27B-Q4_K_M.gguf";
-      size = 17442399968;
-      sha256 = "880a52af8317974f7b4b064a6bc29ff49e188b91aa218e08eea3078b6b1cc673";
+      # Q8_0 vision encoder from the same repo. BF16 (mmproj-Inkling-2-Mini-BF16.gguf)
+      # is also published; this stack uses the smaller Q8_0 projector.
+      id = "inkling";
+      repo = "ggml-org/Inkling-2-Mini-GGUF";
+      file = "mmproj-Inkling-2-Mini-Q8_0.gguf";
+      size = 345910944;
+      sha256 = "233287272ec5ac39b4168677aba54a4c024f202410f5629fac1830e1059f8abb";
     }
     {
       # https://huggingface.co/ggml-org/Clef-GGUF
@@ -80,6 +80,15 @@ let
       file = "Clef-Q4_K_M.gguf";
       size = 19540136096;
       sha256 = "06a819954debafc9664ac6bf3898818185d21d7efe36d0f01009d9958bf6e1fd";
+    }
+    {
+      # Q8_0 vision projector from the same repo. BF16 (mmproj-Clef-BF16.gguf)
+      # is also published; this stack uses the smaller Q8_0 projector.
+      id = "clef";
+      repo = "ggml-org/Clef-GGUF";
+      file = "mmproj-Clef-Q8_0.gguf";
+      size = 629247456;
+      sha256 = "744ad2db24c336fc9120dd5ba06344c0601b9efd365fe96be01ce5c4e6ab64cf";
     }
     {
       # https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF
@@ -190,26 +199,18 @@ let
   modelsPreset = (pkgs.formats.ini { }).generate "llama-cpp-models-preset.ini" {
     "Inkling-2-Mini" = gpu // {
       model = destOf (model "inkling" "Inkling-2-Mini-IQ4_NL.gguf");
-      # Chat template. Image input is off: no-mmproj skips the vision file.
+      mmproj = destOf (model "inkling" "mmproj-Inkling-2-Mini-Q8_0.gguf");
+      # Chat template. The Q8_0 projector is what accepts images.
       jinja = true;
-      no-mmproj = true;
       # Pinned so --fit cannot grow toward the model's full context.
-      ctx-size = 16384;
-    };
-    # Second chat model. 16384 matches Inkling. That number is an estimate:
-    # it is not a measurement of this GPU or of the model's full context.
-    # The vision projector in the same repo is not downloaded.
-    "Qwen3.8-27B" = gpu // {
-      model = destOf (model "qwen3.8-27b" "Qwen3.8-27B-Q4_K_M.gguf");
-      jinja = true;
-      no-mmproj = true;
       ctx-size = 16384;
     };
     # Clef answers /v1/systemone. A clef child does not serve chat completions.
     # The whole prompt is one batch, so it has to fit in ubatch-size.
+    # The projector is what accepts images on that endpoint.
     Clef = gpu // {
       model = destOf (model "clef" "Clef-Q4_K_M.gguf");
-      no-mmproj = true;
+      mmproj = destOf (model "clef" "mmproj-Clef-Q8_0.gguf");
       ctx-size = 8192;
       batch-size = 8192;
       ubatch-size = 8192;

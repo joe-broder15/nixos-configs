@@ -96,25 +96,25 @@ On port 8080 the router picks the model from the JSON `model` field:
 
 | Use | `model` | Endpoint |
 | --- | --- | --- |
-| Chat | `Inkling-2-Mini` | `POST /v1/chat/completions` |
-| Chat | `Qwen3.8-27B` | `POST /v1/chat/completions` |
+| Chat | `Inkling-2-Mini` | `POST /v1/chat/completions` (images via its Q8_0 projector) |
 | Embeddings | `Qwen3-Embedding-4B` | `POST /v1/embeddings` (`pooling = last`) |
-| Decisions | `Clef` | `POST /v1/systemone` (not a chat model) |
+| Decisions | `Clef` | `POST /v1/systemone` (not a chat model; images via its Q8_0 projector) |
 | Speech | `Kokoro-82M` | `POST /v1/audio/speech` (voice `af_heart`, `response_format` `wav` or `pcm`) |
 
 Whisper accepts `POST /v1/audio/transcriptions` as multipart form data with a `file` field. `--convert` runs the upload through ffmpeg, so WebM from a browser works. Open WebUI's microphone and speaker buttons point at these endpoints, and its document embeddings use `Qwen3-Embedding-4B` on the same router. Kokoro rejects OpenAI voice names such as `alloy`. Open WebUI asks for `wav` and transcodes it for playback.
 
-Clef reads the whole prompt in one batch, so `ubatch-size` and `ctx-size` are both 8192. A longer state needs both raised together. Inkling's context is pinned at 16384. Qwen3.8-27B uses the same 16384 cap as an estimate, not a measurement of this GPU. Inkling, Qwen3.8-27B, and Clef are text-only: their vision projectors are not downloaded. The chat default in Open WebUI stays `Inkling-2-Mini`.
+Clef reads the whole prompt in one batch, so `ubatch-size` and `ctx-size` are both 8192. A longer state needs both raised together. Inkling's context is pinned at 16384. The chat default in Open WebUI stays `Inkling-2-Mini`. Inkling and Clef each load the Q8_0 vision projector from their own repo. The embedding model stays text-only.
 
 ### Weights
 
-`ai-models-fetch.service` downloads to `/var/lib/models` on first boot and skips a file whose size and sha256 stamp already match. The sha256 is the file's Hugging Face Git LFS oid. The bytes are not in the Nix store. About 56.6 GiB of files (60784923083 bytes), plus a small hub metadata directory:
+`ai-models-fetch.service` downloads to `/var/lib/models` on first boot and skips a file whose size and sha256 stamp already match. The sha256 is the file's Hugging Face Git LFS oid. The bytes are not in the Nix store. About 41.3 GiB of files (44317681515 bytes), plus a small hub metadata directory:
 
 | Role | Repo | File | Bytes |
 | --- | --- | --- | --- |
 | Chat | `ggml-org/Inkling-2-Mini-GGUF` | `Inkling-2-Mini-IQ4_NL.gguf` | 17627940768 |
-| Chat | `bartowski/Qwen3.8-27B-GGUF` | `Qwen3.8-27B-Q4_K_M.gguf` | 17442399968 |
+| Inkling vision | `ggml-org/Inkling-2-Mini-GGUF` | `mmproj-Inkling-2-Mini-Q8_0.gguf` | 345910944 |
 | Decisions | `ggml-org/Clef-GGUF` | `Clef-Q4_K_M.gguf` | 19540136096 |
+| Clef vision | `ggml-org/Clef-GGUF` | `mmproj-Clef-Q8_0.gguf` | 629247456 |
 | Embeddings | `Qwen/Qwen3-Embedding-4B-GGUF` | `Qwen3-Embedding-4B-Q8_0.gguf` | 4279660224 |
 | Speech to text | `ggerganov/whisper.cpp` | `ggml-large-v3-turbo.bin` | 1624555275 |
 | Text to speech | `ggml-org/Kokoro-82M-GGUF` | `Kokoro-82M-F32.gguf` | 61774240 |
@@ -124,11 +124,11 @@ Kokoro's llama.cpp conversion is published as F32 plus an F16 mmproj. The voices
 
 ### Memory
 
-`ttm.pages_limit` and `ttm.page_pool_size` are `27525120` (105 GiB of 4 KiB pages). That is a cap on how much system RAM the iGPU may map, not a reservation. With one llama.cpp model loaded, the resident weights are one row of the table above (Inkling is 16.4 GiB of weights at a 16384 context; Qwen3.8-27B is 16.2 GiB of weights at the same estimated cap; Clef is 18.2 GiB). Whisper's 1.5 GiB stays mapped as well. Plex and qBittorrent keep using the rest. The on-disk total is about 56.6 GiB because the files are not all loaded at once.
+`ttm.pages_limit` and `ttm.page_pool_size` are `27525120` (105 GiB of 4 KiB pages). That is a cap on how much system RAM the iGPU may map, not a reservation. With one llama.cpp model loaded, the resident weights are one row of the table above plus that model's projector (Inkling is 16.4 GiB of weights at a 16384 context, plus a 330 MiB projector; Clef is 18.2 GiB, plus a 600 MiB projector). Whisper's 1.5 GiB stays mapped as well. Plex and qBittorrent keep using the rest. The on-disk total is about 41.3 GiB because the files are not all loaded at once.
 
 ### Manual steps
 
 1. In the MS-S1 MAX BIOS, set the UMA framebuffer to the minimum, 512 MB. Do not carve out a multi-gigabyte framebuffer. A BIOS carveout is hidden from the CPU even when no model is loaded. The kernel parameters above are the GPU budget.
-2. Leave at least 70 GiB free on `/` for `/var/lib/models`.
+2. Leave at least 50 GiB free on `/` for `/var/lib/models`.
 3. The listed repos are public, so no token is required. To send one anyway (higher Hugging Face rate limits, or a later gated file), add `huggingface/token` to `secrets/common.yaml` with `sops` and set `services.aiStack.hfTokenKey = "huggingface/token";` in the cyclops config. This repo does not contain that key.
 4. After the first `nixos-rebuild switch`, `systemctl status ai-models-fetch` is the download. llama.cpp and whisper start after it exits 0. A hash or size mismatch deletes that file's stamp and fails the unit; the unit retries. `rm -rf /var/lib/models/<id>` forces one model to download again.

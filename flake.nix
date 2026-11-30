@@ -156,8 +156,10 @@
           ''
             set -euo pipefail
             grep -F 'Inkling-2-Mini-IQ4_NL.gguf' "$fetch"
-            grep -F 'Qwen3.8-27B-Q4_K_M.gguf' "$fetch"
-            grep -F '880a52af8317974f7b4b064a6bc29ff49e188b91aa218e08eea3078b6b1cc673' "$fetch"
+            grep -F 'mmproj-Inkling-2-Mini-Q8_0.gguf' "$fetch"
+            grep -F '233287272ec5ac39b4168677aba54a4c024f202410f5629fac1830e1059f8abb' "$fetch"
+            grep -F 'mmproj-Clef-Q8_0.gguf' "$fetch"
+            grep -F '744ad2db24c336fc9120dd5ba06344c0601b9efd365fe96be01ce5c4e6ab64cf' "$fetch"
             grep -F 'cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4' "$fetch"
             grep -F 'Clef-Q4_K_M.gguf' "$fetch"
             grep -F '06a819954debafc9664ac6bf3898818185d21d7efe36d0f01009d9958bf6e1fd' "$fetch"
@@ -170,7 +172,8 @@
             grep -F 'mmproj-Kokoro-82M-F16.gguf' "$fetch"
             grep -F '071d20f53b7c5d64b08a24bff5dfb77c2ea0df843a7c6c2356998a735ec6929d' "$fetch"
             grep -F 'model=/var/lib/models/inkling/Inkling-2-Mini-IQ4_NL.gguf' "$preset"
-            grep -F 'model=/var/lib/models/qwen3.8-27b/Qwen3.8-27B-Q4_K_M.gguf' "$preset"
+            grep -F 'mmproj=/var/lib/models/inkling/mmproj-Inkling-2-Mini-Q8_0.gguf' "$preset"
+            grep -F 'mmproj=/var/lib/models/clef/mmproj-Clef-Q8_0.gguf' "$preset"
             grep -F 'model=/var/lib/models/clef/Clef-Q4_K_M.gguf' "$preset"
             grep -F 'model=/var/lib/models/qwen3-embedding-4b/Qwen3-Embedding-4B-Q8_0.gguf' "$preset"
             grep -F 'pooling=last' "$preset"
