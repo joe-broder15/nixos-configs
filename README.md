@@ -36,19 +36,20 @@ home-manager switch --flake /path/to/nixos-configs#zircon
 
 ### Flakes and unfree
 
-The running Nix has to allow flakes before the first `nixos-rebuild --flake`. Add this to `/etc/nix/nix.conf`, then restart `nix-daemon` if it is already running:
+NixOS generates `/etc/nix/nix.conf`, so don't edit that file. The first rebuild passes the setting on the command instead:
 
-```
-experimental-features = nix-command flakes
+```sh
+sudo NIX_CONFIG="experimental-features = nix-command flakes" \
+  nixos-rebuild switch --flake /path/to/nixos-configs#homelab-cyclops
 ```
 
-Unfree packages (Resilio, the NVIDIA driver, and others) are allowed by `nixpkgs.config.allowUnfree` in `configurations/common/base.nix`, which every host imports. That setting is part of the system config, so it applies on the first switch. To install an unfree package with the Nix CLI before that switch, create `~/.config/nixpkgs/config.nix`:
+`configurations/common/base.nix` sets `nix.settings.experimental-features` for every host, so that switch writes flakes into the generated `nix.conf` and later rebuilds don't need `NIX_CONFIG`.
+
+Unfree packages (Resilio, the NVIDIA driver, and others) are allowed by `nixpkgs.config.allowUnfree` in that same file, so they apply on the first switch too. To install an unfree package with the Nix CLI before that switch, create `~/.config/nixpkgs/config.nix`:
 
 ```nix
 { allowUnfree = true; }
 ```
-
-`base.nix` also turns `nix-command` and `flakes` on for the installed system, so the `/etc/nix/nix.conf` line is only needed to get the first rebuild started.
 
 ### Age keys
 
@@ -58,7 +59,8 @@ On the new machine, create the key if it is not there yet, then print the Age re
 
 ```sh
 sudo ssh-keygen -t ed25519 -f /etc/ssh/ssh_host_ed25519_key -N ""
-nix shell nixpkgs#ssh-to-age -c ssh-to-age -i /etc/ssh/ssh_host_ed25519_key.pub
+NIX_CONFIG="experimental-features = nix-command flakes" \
+  nix shell nixpkgs#ssh-to-age -c ssh-to-age -i /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
 On a machine that can already decrypt the secrets, add that `age1...` key to `.sops.yaml` (a new anchor under `keys`, and the same anchor in the creation rule). Then re-encrypt:
