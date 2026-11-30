@@ -35,7 +35,8 @@
     };
 
     # qbittorrent/plex all run as the single "user" account declared below,
-    # rather than each getting a dedicated service user.
+    # rather than each getting a dedicated service user. Which of them may use
+    # wg0 is decided by cgroup in common/wireguard.nix, not by this uid.
     qbittorrent = {
       enable = true;
       openFirewall = true;
