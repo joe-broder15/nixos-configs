@@ -1,7 +1,6 @@
 {
   pkgs,
   lib,
-  chatgptDesktop,
   grokBot,
   brave,
   ...
@@ -43,7 +42,6 @@
     grok-build
     grokBot
     code-cursor
-    chatgptDesktop
     gh
     gnomeExtensions.dash-to-panel
     tree

@@ -1,27 +1,5 @@
 {
   "nodes": {
-    "chatgpt-desktop": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1791131439,
-        "lfs": true,
-        "narHash": "sha256-CmKh4knz38UehbJFjzxgV2VhC2fbBpIgnghC3DTKSJU=",
-        "ref": "refs/heads/main",
-        "rev": "10fe22bd130b16fa8f731ed392acb08f540d8b12",
-        "revCount": 2,
-        "type": "git",
-        "url": "https://github.com/joe-broder15/chatgpt-desktop-nix-flake.git"
-      },
-      "original": {
-        "lfs": true,
-        "type": "git",
-        "url": "https://github.com/joe-broder15/chatgpt-desktop-nix-flake.git"
-      }
-    },
     "grok-bot": {
       "inputs": {
         "nixpkgs": [
@@ -96,7 +74,6 @@
     },
     "root": {
       "inputs": {
-        "chatgpt-desktop": "chatgpt-desktop",
         "grok-bot": "grok-bot",
         "home-manager": "home-manager",
         "nixpkgs": "nixpkgs",
