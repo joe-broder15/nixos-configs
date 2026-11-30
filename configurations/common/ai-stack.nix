@@ -1,5 +1,5 @@
 # Local model servers for a Strix Halo box (cyclops). Imported by
-# homelab-cyclops only: the Proxmox homelab shares server.nix, proxy.nix,
+# cyclops only: the Proxmox homelab shares server.nix, proxy.nix,
 # and homer.nix, so the vhosts and dashboard links live here.
 #
 # Weights stay out of the Nix store. ai-models-fetch.service downloads them

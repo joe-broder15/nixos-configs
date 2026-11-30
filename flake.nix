@@ -1,5 +1,5 @@
 {
-  description = "NixOS homelab configuration";
+  description = "NixOS configurations for cyclops, homelab-proxmox, thinkpad, and desktop, plus the zircon Home Manager config";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -59,6 +59,17 @@
       };
       # software and hardware are separate arguments so the same software
       # module can later be paired with a different hardware file.
+      # zircon's profile is only NixOS-integrated on the desktop-class hosts.
+      # The servers are headless and have no zircon session to manage.
+      homeManager = [
+        home-manager.nixosModules.home-manager
+        {
+          home-manager.useGlobalPkgs = true;
+          home-manager.useUserPackages = true;
+          home-manager.extraSpecialArgs = homeExtraSpecialArgs;
+          home-manager.users.zircon = ./home/zircon.nix;
+        }
+      ];
       mkHost =
         {
           software,
@@ -81,40 +92,21 @@
         hardware = ./hardware/homelab-proxmox.nix;
       };
 
-      nixosConfigurations.homelab-cyclops = mkHost {
-        software = ./configurations/homelab-cyclops/configuration.nix;
-        hardware = ./hardware/homelab-cyclops.nix;
+      nixosConfigurations.cyclops = mkHost {
+        software = ./configurations/cyclops/configuration.nix;
+        hardware = ./hardware/cyclops.nix;
       };
 
       nixosConfigurations.thinkpad = mkHost {
         software = ./configurations/thinkpad/configuration.nix;
         hardware = ./hardware/thinkpad.nix;
-        modules = [
-          # zircon's profile is only NixOS-integrated on the desktop-class hosts:
-          # homelab is a headless server with no zircon session to manage.
-          home-manager.nixosModules.home-manager
-          {
-            home-manager.useGlobalPkgs = true;
-            home-manager.useUserPackages = true;
-            home-manager.extraSpecialArgs = homeExtraSpecialArgs;
-            home-manager.users.zircon = ./home/zircon.nix;
-          }
-        ];
+        modules = homeManager;
       };
 
       nixosConfigurations.desktop = mkHost {
         software = ./configurations/desktop/configuration.nix;
         hardware = ./hardware/desktop.nix;
-        modules = [
-          # Same desktop-class home-manager wiring as thinkpad, for this second machine.
-          home-manager.nixosModules.home-manager
-          {
-            home-manager.useGlobalPkgs = true;
-            home-manager.useUserPackages = true;
-            home-manager.extraSpecialArgs = homeExtraSpecialArgs;
-            home-manager.users.zircon = ./home/zircon.nix;
-          }
-        ];
+        modules = homeManager;
       };
 
       # Standalone Home Manager configuration. Usable on any machine with Nix
@@ -134,7 +126,7 @@
       # It does not download weights or build the cyclops system closure.
       checks.${system}.cyclops-ai-stack =
         let
-          cyclops = nixosConfigurations.homelab-cyclops;
+          cyclops = nixosConfigurations.cyclops;
           proxmox = nixosConfigurations.homelab-proxmox;
           params = cyclops.config.boot.kernelParams;
         in

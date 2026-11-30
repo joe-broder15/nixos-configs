@@ -21,8 +21,10 @@
     ];
   };
 
-  # Single encrypted secrets file shared by both hosts; per-secret access is
-  # controlled by which hosts' Age keys .sops.yaml lists as recipients.
+  # One secrets file. .sops.yaml has a single creation rule, so every
+  # recipient (cyclops, homelab-proxmox, thinkpad, desktop, and both admin
+  # keys) decrypts the whole file. sops-nix only materializes keys a module
+  # declares.
   sops.defaultSopsFile = ../../secrets/common.yaml;
   # sops-nix derives this host's Age decryption key from its SSH host key, so
   # no separate Age key needs to be provisioned per host.

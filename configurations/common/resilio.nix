@@ -5,6 +5,7 @@
   config,
   lib,
   pkgs,
+  ports,
   ...
 }:
 
@@ -38,9 +39,10 @@
     enable = true;
     enableWebUI = true;
     # Localhost-only; reach the WebUI via an SSH tunnel rather than exposing
-    # it on the LAN.
+    # it on the LAN. mkDefault so the server profile can set the proxied port
+    # without mkForce. Workstations keep ports.resilio.listen.
     httpListenAddr = "127.0.0.1";
-    httpListenPort = 9000;
+    httpListenPort = lib.mkDefault ports.resilio.listen;
     directoryRoot = "/resilio-shared-folders";
   };
 
@@ -66,14 +68,15 @@
       '')
       # Resilio's own convention (matching its GUI builds) is a license file
       # sitting directly in a root folder, not just a transient --license
-      # invocation, so place a real copy there too; mode 0666 (rather than the
-      # sops secret's 0400) so it's readable/writable regardless of user or
-      # group. -C skips the rewrite when the license is unchanged, since this
-      # ExecStartPre step reruns on every service (re)start.
-      "${pkgs.coreutils}/bin/install -C -m 0666 ${btskeyPath} /resilio-shared-folders/license.btskey"
-      # Same rationale/mode as the license above: a plain copy in the shared
-      # folder is easier to grab than digging through /run/secrets.
-      "${pkgs.coreutils}/bin/install -C -m 0666 ${keepassRwKeyPath} /resilio-shared-folders/keepass_rw_key"
+      # invocation, so place a real copy there too. ExecStartPre runs as the
+      # rslsync user (primary group rslsync). 0640 lets that owner write the
+      # file and the rslsync group read it. -C skips the rewrite when the
+      # license is unchanged, since this step reruns on every service start.
+      "${pkgs.coreutils}/bin/install -C -m 0640 -o rslsync -g rslsync ${btskeyPath} /resilio-shared-folders/license.btskey"
+      # Same owner, group, and mode as the license: a plain copy in the shared
+      # folder is easier to grab than digging through /run/secrets, and the
+      # KeePass share key is not world-readable.
+      "${pkgs.coreutils}/bin/install -C -m 0640 -o rslsync -g rslsync ${keepassRwKeyPath} /resilio-shared-folders/keepass_rw_key"
       "${lib.getExe pkgs.resilio-sync} --license ${btskeyPath} --config /run/rslsync/config.json"
     ];
 

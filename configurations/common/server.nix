@@ -1,6 +1,6 @@
 # Shared homelab service profile imported by the Proxmox VM and Cyclops.
 # Hostname, boot loader, and WireGuard stay in each host's configuration.nix.
-{ pkgs, ... }:
+{ pkgs, ports, ... }:
 
 {
   imports = [
@@ -8,8 +8,9 @@
     ./crypto.nix
     ./synology.nix
     ./resilio.nix
-    # domain.nix supplies the baseDomain module arg consumed by proxy.nix and homer.nix.
+    # domain.nix supplies baseDomain for proxy.nix, homer.nix, and ports.nix.
     ./domain.nix
+    ./ports.nix
     ./proxy.nix
     ./homer.nix
     (import ./namecheap-ddns-updater.nix { domain = "ddns.clubtropicalexcellent.vip"; })
@@ -41,14 +42,19 @@
       enable = true;
       openFirewall = true;
       user = "user";
-      webuiPort = 8082; # must match proxy.nix's qbittorrent vhost
+      webuiPort = ports.qbittorrent.port;
     };
 
     plex = {
       enable = true;
       user = "user";
-      openFirewall = true; # opens Plex's fixed default port (32400)
+      # Opens Plex's fixed port, the same one ports.plex.port gives the proxy.
+      openFirewall = true;
     };
+
+    # Proxied listen port from ports.nix. resilio.nix's mkDefault leaves
+    # workstations on ports.resilio.listen. This assignment wins without mkForce.
+    resilio.httpListenPort = ports.resilio.proxied;
 
     clamav = {
       scanner.enable = true;

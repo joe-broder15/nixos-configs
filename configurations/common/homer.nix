@@ -1,4 +1,4 @@
-{ baseDomain, ... }: # supplied by common/domain.nix's _module.args, shared with common/proxy.nix
+{ ports, ... }: # service URLs from ports.nix; baseDomain is applied there
 
 let
   # Pulls icons from an external CDN at render time — no local asset caching.
@@ -8,7 +8,7 @@ in
   services.homer = {
     enable = true;
     virtualHost = {
-      domain = "homer.${baseDomain}";
+      domain = ports.homer.host;
       nginx.enable = true; # generates the vhost's serving config; proxy.nix only layers TLS on top
     };
     settings = {
@@ -23,7 +23,7 @@ in
             {
               name = "Plex";
               logo = logo "plex";
-              url = "https://plex.${baseDomain}";
+              url = ports.plex.url;
             }
             {
               # External site, not self-hosted/proxied — hence icon instead of logo.
@@ -40,23 +40,23 @@ in
             {
               name = "qBittorrent";
               logo = logo "qbittorrent";
-              url = "https://qbittorrent.${baseDomain}";
+              url = ports.qbittorrent.url;
             }
             {
               name = "Resilio Sync";
               logo = logo "resiliosync";
-              url = "https://resilio.${baseDomain}";
+              url = ports.resilio.url;
             }
             {
               name = "DDNS Updater";
               logo = logo "ddns-updater";
-              url = "https://ddns.${baseDomain}";
+              url = ports.ddns.url;
             }
             {
-              # proxy.nix reverse-proxies this to Proxmox's actual host at 192.168.1.100.
+              # proxy.nix reverse-proxies this to the LAN address in ports.nix.
               name = "Proxmox";
               logo = logo "proxmox";
-              url = "https://proxmox.${baseDomain}";
+              url = ports.proxmox.url;
             }
             {
               # Plain LAN IP, not proxied — router's own UI handles its own TLS/auth.

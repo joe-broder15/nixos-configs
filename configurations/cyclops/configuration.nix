@@ -1,8 +1,9 @@
 {
   imports = [
     ../common/server.nix
-    # Same sops secret as the Proxmox homelab until this machine has its own.
-    # qbittorrentOnly: wg0 is qBittorrent's exit, not this host's default route.
+    # Shared wireguard_secrets/homelab_proton_vpn_config on purpose while the
+    # Proxmox homelab is offline. qbittorrentOnly: wg0 is qBittorrent's exit,
+    # not this host's default route.
     (import ../common/wireguard.nix {
       secretKey = "wireguard_secrets/homelab_proton_vpn_config";
       qbittorrentOnly = true;
@@ -10,7 +11,7 @@
     ../common/ai-stack.nix
   ];
 
-  networking.hostName = "nixos-cyclops";
+  networking.hostName = "cyclops";
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
