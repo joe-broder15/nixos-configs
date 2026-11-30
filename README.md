@@ -84,7 +84,7 @@ That command uses your personal key at `~/.config/sops/age/keys.txt`. Create one
 
 `configurations/common/ai-stack.nix` is imported by `homelab-cyclops` only. Plex, qBittorrent, and the rest of `configurations/common/server.nix` are unchanged. The previous single Qwen3.8-Flash-Next llama.cpp preset is gone; this stack is what cyclops serves instead.
 
-llama.cpp (`pkgs.llama-cpp-vulkan`, nixpkgs 1.1.0) listens on `127.0.0.1:8080` in router mode with `models-max = 1`, so one of the GGUF models below is resident at a time. whisper.cpp stays loaded on its own. Nothing in this stack opens a firewall port. nginx on 443 proxies the three TLS vhosts, with a one-hour read timeout.
+llama.cpp (`pkgs.llama-cpp-vulkan`, nixpkgs 1.1.0) listens on `127.0.0.1:8080` in router mode with `models-max = 1`, so one of the GGUF models below is resident at a time. That package ships without a web UI, so `--path` serves the prebuilt Llama Chat assets for build 12359. whisper.cpp stays loaded on its own. Nothing in this stack opens a firewall port. nginx on 443 proxies the three TLS vhosts, with a one-hour read timeout.
 
 | Service | Bind | Port | URL |
 | --- | --- | --- | --- |

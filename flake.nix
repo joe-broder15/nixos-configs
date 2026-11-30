@@ -143,6 +143,7 @@
         assert cyclops.config.services.llama-cpp.settings.host == "127.0.0.1";
         assert cyclops.config.services.llama-cpp.settings.port == 8080;
         assert cyclops.config.services.llama-cpp.settings.models-max == 1;
+        assert cyclops.config.services.llama-cpp.settings.path != null;
         assert cyclops.config.services.llama-cpp.openFirewall == false;
         assert !(nixpkgs.lib.elem 8080 cyclops.config.networking.firewall.allowedTCPPorts);
         assert !(nixpkgs.lib.elem 8084 cyclops.config.networking.firewall.allowedTCPPorts);

@@ -38,6 +38,14 @@ let
   # nixpkgs llama-cpp 1.1.0 is ggml-org/llama.cpp v1.1.0, which has
   # inkling2_loop, clef, and Kokoro. Vulkan is the Strix Halo path.
   llamaPkg = pkgs.llama-cpp-vulkan;
+  # That package (build 12359) ships without embedded UI assets, so GET / is
+  # llama-server's JSON 404. Serve the matching prebuilt Llama Chat. Bump the
+  # tag if a flake update changes LLAMA_BUILD_NUMBER in the package.
+  llamaUi = pkgs.fetchzip {
+    url = "https://huggingface.co/buckets/ggml-org/llama-ui/resolve/b12359/dist.tar.gz";
+    hash = "sha256-Zs9zXIYP2/r4vJQWoKokbRsLj3FfOKmdPn4LK8/Qaes=";
+    stripRoot = false;
+  };
   # whisper-cpp links the system ggml. The vulkan override is what puts
   # RADV behind whisper-server; the CPU package would not.
   whisperPkg = pkgs.whisper-cpp.override { vulkanSupport = true; };
@@ -317,6 +325,7 @@ in
           # own; it is not part of this router.
           models-max = 1;
           models-preset = modelsPreset;
+          path = llamaUi;
         };
       };
 

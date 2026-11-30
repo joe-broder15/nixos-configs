@@ -27,7 +27,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   │   ├── domain.nix                     # Defines the shared baseDomain module arg used by proxy.nix and homer.nix.
 │   │   ├── github-cli.nix                 # Renders zircon's gh hosts.yml from sops (github_secrets/gh_token) so the GitHub CLI is logged in as joe-broder15 without `gh auth login`; imported by thinkpad and desktop.
 │   │   ├── homer.nix                      # Homer dashboard config listing links to other services; imported by homelab and homelab-cyclops.
-│   │   ├── hosts.nix                      # Static hosts-file entries for proxmox.local and homelab.local (synology.local comes from common/synology.nix); imported by thinkpad and desktop.
+│   │   ├── hosts.nix                      # Static hosts-file entries for proxmox.local, homelab.local, and cyclops.local (synology.local comes from common/synology.nix); imported by thinkpad and desktop.
 │   │   ├── logitech.nix                   # Enables hardware.bluetooth and hardware.logitech.wireless plus programs.solaar, so Solaar can manage Logitech peripherals (e.g. MX Master mouse, MX Keys keyboard) via Unifying receiver or Bluetooth; imported by thinkpad and desktop.
 │   │   ├── namecheap-ddns-updater.nix      # DDNS Updater package and services.ddns-updater block: { domain }: { ... } takes domain as a parameter, hardcodes provider to "namecheap", and sources only the account password from sops-nix; imported by homelab and homelab-cyclops.
 │   │   ├── proxy.nix                      # nginx reverse proxy and ACME wildcard certificate config; imported by homelab and homelab-cyclops. Forces services.resilio.httpListenPort to 9999.
