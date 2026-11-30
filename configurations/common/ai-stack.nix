@@ -64,6 +64,15 @@ let
       sha256 = "cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4";
     }
     {
+      # https://huggingface.co/bartowski/Qwen3.8-27B-GGUF
+      # Single-file Q4_K_M. The repo also ships an mmproj; this stack does not.
+      id = "qwen3.8-27b";
+      repo = "bartowski/Qwen3.8-27B-GGUF";
+      file = "Qwen3.8-27B-Q4_K_M.gguf";
+      size = 17442399968;
+      sha256 = "880a52af8317974f7b4b064a6bc29ff49e188b91aa218e08eea3078b6b1cc673";
+    }
+    {
       # https://huggingface.co/ggml-org/Clef-GGUF
       # Source checkpoint: Cloudflare/clef. Decision model, not a chat model.
       id = "clef";
@@ -185,6 +194,15 @@ let
       jinja = true;
       no-mmproj = true;
       # Pinned so --fit cannot grow toward the model's full context.
+      ctx-size = 16384;
+    };
+    # Second chat model. 16384 matches Inkling. That number is an estimate:
+    # it is not a measurement of this GPU or of the model's full context.
+    # The vision projector in the same repo is not downloaded.
+    "Qwen3.8-27B" = gpu // {
+      model = destOf (model "qwen3.8-27b" "Qwen3.8-27B-Q4_K_M.gguf");
+      jinja = true;
+      no-mmproj = true;
       ctx-size = 16384;
     };
     # Clef answers /v1/systemone. A clef child does not serve chat completions.

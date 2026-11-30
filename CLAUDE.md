@@ -21,7 +21,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 ├── flake.lock                             # Pinned input versions for the flake.
 ├── configurations/
 │   ├── common/
-│   │   ├── ai-stack.nix                   # Cyclops local models: llama.cpp Vulkan router (Inkling 2 Mini, Clef, Qwen3-Embedding-4B, Kokoro-82M), whisper.cpp, Open WebUI, a /var/lib/models fetch oneshot, and a 105 GiB ttm GTT cap. Imported by homelab-cyclops only.
+│   │   ├── ai-stack.nix                   # Cyclops local models: llama.cpp Vulkan router (Inkling 2 Mini, Qwen3.8 27B Q4_K_M, Clef, Qwen3-Embedding-4B, Kokoro-82M), whisper.cpp, Open WebUI, a /var/lib/models fetch oneshot, and a 105 GiB ttm GTT cap. Imported by homelab-cyclops only.
 │   │   ├── base.nix                       # Shared base NixOS settings: NetworkManager, timezone, locale/xkb, flakes enabled, unfree allowed, and the pinned stateVersion; imported by homelab, homelab-cyclops, thinkpad, and desktop.
 │   │   ├── crypto.nix                     # Shared SOPS/Age setup: generates an Ed25519 SSH host key and sets it as the sops-nix Age identity; also installs age and sops system packages for manually inspecting/editing sops-encrypted files.
 │   │   ├── domain.nix                     # Defines the shared baseDomain module arg used by proxy.nix and homer.nix.
