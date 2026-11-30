@@ -83,13 +83,14 @@ That command uses your personal key at `~/.config/sops/age/keys.txt`. Create one
 
 `configurations/common/ai-stack.nix` is imported by `cyclops` only. Plex, qBittorrent, and the rest of `configurations/common/server.nix` are unchanged. The previous single Qwen3.8-Flash-Next llama.cpp preset is gone; this stack is what cyclops serves instead.
 
-llama.cpp (`pkgs.llama-cpp-vulkan`, nixpkgs 1.1.0) listens on `127.0.0.1:8080` in router mode with `models-max = 3`, so Inkling, Qwen3-Embedding-4B, and Kokoro stay loaded together. A request for Clef, the fourth preset, unloads the least recently used idle model. That package ships without a web UI, so `--path` serves the prebuilt Llama Chat assets for build 12359. whisper.cpp stays loaded on its own. Nothing in this stack opens a firewall port. nginx on 443 proxies the three TLS vhosts, with a one-hour read timeout.
+llama.cpp (`pkgs.llama-cpp-vulkan`, nixpkgs 1.1.0) listens on `127.0.0.1:8080` in router mode with `models-max = 3`, so Inkling, Qwen3-Embedding-4B, and Kokoro stay loaded together. A request for Clef, the fourth preset, unloads the least recently used idle model. That package ships without a web UI, so `--path` serves the prebuilt Llama Chat assets for build 12359. whisper.cpp stays loaded on its own. Nothing in this stack opens a firewall port. nginx on 443 proxies the TLS vhosts, with a one-hour read timeout.
 
 | Service | Bind | Port | URL |
 | --- | --- | --- | --- |
 | llama.cpp router | `127.0.0.1` | 8080 | `https://llama.local.clubtropicalexcellent.vip` |
 | Open WebUI | `127.0.0.1` | 8083 | `https://openwebui.local.clubtropicalexcellent.vip` |
 | whisper.cpp | `127.0.0.1` | 8084 | `https://whisper.local.clubtropicalexcellent.vip` |
+| SearXNG | `127.0.0.1` | 8888 | `https://searxng.local.clubtropicalexcellent.vip` |
 
 On port 8080 the router picks the model from the JSON `model` field:
 
@@ -101,6 +102,8 @@ On port 8080 the router picks the model from the JSON `model` field:
 | Speech | `Kokoro-82M` | `POST /v1/audio/speech` (voice `af_heart`, `response_format` `wav` or `pcm`) |
 
 Whisper accepts `POST /v1/audio/transcriptions` as multipart form data with a `file` field. `--convert` runs the upload through ffmpeg, so WebM from a browser works. Open WebUI's microphone and speaker buttons point at these endpoints, and its document embeddings use `Qwen3-Embedding-4B` on the same router. Kokoro rejects OpenAI voice names such as `alloy`. Open WebUI asks for `wav` and transcodes it for playback.
+
+Open WebUI 0.13.4 web search uses this pin's names: `ENABLE_WEB_SEARCH`, `WEB_SEARCH_ENGINE=searxng`, and `SEARXNG_QUERY_URL`. The query URL is `http://127.0.0.1:8888/search?q=<query>`. SearXNG answers `html` and `json`. The limiter uses a local Redis. `127.0.0.1` is on the limiter pass list so Open WebUI is not capped at 4 JSON requests per hour. Other clients keep the built-in limits. `SEARXNG_SECRET` is rendered from sops key `searxng/secret` in `secrets/common.yaml`.
 
 Clef reads the whole prompt in one batch, so `ubatch-size` and `ctx-size` are both 8192. A longer state needs both raised together. Inkling's context is pinned at 16384. The chat default in Open WebUI stays `Inkling-2-Mini`. Inkling and Clef each load the Q8_0 vision projector from their own repo. The embedding model stays text-only.
 
@@ -131,3 +134,4 @@ Kokoro's llama.cpp conversion is published as F32 plus an F16 mmproj. The voices
 2. Leave at least 50 GiB free on `/` for `/var/lib/models`.
 3. The listed repos are public, so no token is required. To send one anyway (higher Hugging Face rate limits, or a later gated file), add `huggingface/token` to `secrets/common.yaml` with `sops` and set `services.aiStack.hfTokenKey = "huggingface/token";` in the cyclops config. This repo does not contain that key.
 4. After the first `nixos-rebuild switch`, `systemctl status ai-models-fetch` is the download. llama.cpp and whisper start after it exits 0. A hash or size mismatch deletes that file's stamp and fails the unit; the unit retries. `rm -rf /var/lib/models/<id>` forces one model to download again.
+5. `searxng/secret` is already in `secrets/common.yaml`. To rotate it, run `openssl rand -hex 32`, set that hex value with `sops secrets/common.yaml`, and switch again.

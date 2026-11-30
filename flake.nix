@@ -132,7 +132,61 @@
         assert cyclops.config.services.llama-cpp.openFirewall == false;
         assert !(nixpkgs.lib.elem 8080 cyclops.config.networking.firewall.allowedTCPPorts);
         assert !(nixpkgs.lib.elem 8084 cyclops.config.networking.firewall.allowedTCPPorts);
+        assert !(nixpkgs.lib.elem 8888 cyclops.config.networking.firewall.allowedTCPPorts);
+        assert cyclops.config.services.searx.enable;
+        assert cyclops.config.services.searx.package.pname == "searxng";
+        assert cyclops.config.services.searx.openFirewall == false;
+        assert cyclops.config.services.searx.redisCreateLocally;
+        assert cyclops.config.services.searx.configureUwsgi == false;
+        assert cyclops.config.services.searx.configureNginx == false;
+        assert
+          cyclops.config.services.searx.environmentFile == cyclops.config.sops.templates."searxng.env".path;
+        assert nixpkgs.lib.hasInfix "SEARXNG_SECRET=" cyclops.config.sops.templates."searxng.env".content;
+        assert cyclops.config.sops.secrets ? "searxng/secret";
+        assert cyclops.config.sops.validateSopsFiles == true;
+        assert proxmox.config.sops.validateSopsFiles == true;
+        assert cyclops.config.services.searx.settings.server.bind_address == "127.0.0.1";
+        assert cyclops.config.services.searx.settings.server.port == 8888;
+        assert cyclops.config.services.searx.settings.server.secret_key == "$SEARXNG_SECRET";
+        assert cyclops.config.services.searx.settings.server.limiter == true;
+        assert cyclops.config.services.searx.settings.server.public_instance == false;
+        assert
+          cyclops.config.services.searx.settings.server.base_url
+          == "https://searxng.local.clubtropicalexcellent.vip/";
+        assert
+          cyclops.config.services.searx.settings.search.formats == [
+            "html"
+            "json"
+          ];
+        assert
+          cyclops.config.services.searx.limiterSettings.botdetection.ip_lists.pass_ip == [ "127.0.0.1" ];
+        assert cyclops.config.services.redis.servers.searx.enable;
+        assert cyclops.config.services.redis.servers.searx.port == 0;
+        assert
+          cyclops.config.services.searx.settings.valkey.url
+          == "unix://${cyclops.config.services.redis.servers.searx.unixSocket}";
+        assert cyclops.config.services.open-webui.environment.ENABLE_WEB_SEARCH == "True";
+        assert cyclops.config.services.open-webui.environment.WEB_SEARCH_ENGINE == "searxng";
+        assert
+          cyclops.config.services.open-webui.environment.SEARXNG_QUERY_URL
+          == "http://127.0.0.1:8888/search?q=<query>";
+        assert
+          cyclops.config.services.nginx.virtualHosts."searxng.local.clubtropicalexcellent.vip".forceSSL;
+        assert
+          cyclops.config.services.nginx.virtualHosts."searxng.local.clubtropicalexcellent.vip".useACMEHost
+          == "local.clubtropicalexcellent.vip";
+        assert
+          cyclops.config.services.nginx.virtualHosts."searxng.local.clubtropicalexcellent.vip".locations."/".proxyPass
+          == "http://127.0.0.1:8888";
+        assert nixpkgs.lib.any (
+          group:
+          nixpkgs.lib.any (
+            item: item.name == "SearXNG" && item.url == "https://searxng.local.clubtropicalexcellent.vip"
+          ) (group.items or [ ])
+        ) cyclops.config.services.homer.settings.services;
         assert proxmox.config.services.llama-cpp.enable == false;
+        assert proxmox.config.services.searx.enable == false;
+        assert !(proxmox.config.services.nginx.virtualHosts ? "searxng.local.clubtropicalexcellent.vip");
         pkgs.runCommand "cyclops-ai-stack-check"
           {
             fetch = cyclops.config.environment.etc."ai-stack/fetch-models".source;
