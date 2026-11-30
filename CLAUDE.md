@@ -11,6 +11,9 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 
 ```
 .
+├── .github/
+│   └── workflows/
+│       └── flake-check.yml                # Runs `nix flake check` on pull requests and pushes to main.
 ├── .sops.yaml                             # SOPS creation rules and public Age recipients for encrypted files under secrets/.
 ├── README.md                              # Repo overview, supporting files, services, and workflow docs.
 ├── flake.nix                              # Defines NixOS/Home Manager outputs and imports sops-nix; each nixosConfiguration imports that host's committed hardware-configuration.nix.
