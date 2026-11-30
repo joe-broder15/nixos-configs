@@ -35,7 +35,8 @@
     };
 
     # qbittorrent/plex all run as the single "user" account declared below,
-    # rather than each getting a dedicated service user.
+    # rather than each getting a dedicated service user. On the homelab, the
+    # WebUI network-interface setting binds qBittorrent to wg0; see wireguard.nix.
     qbittorrent = {
       enable = true;
       openFirewall = true;
