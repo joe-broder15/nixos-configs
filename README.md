@@ -84,7 +84,7 @@ That command uses your personal key at `~/.config/sops/age/keys.txt`. Create one
 
 `configurations/common/ai-stack.nix` is imported by `homelab-cyclops` only. Plex, qBittorrent, and the rest of `configurations/common/server.nix` are unchanged. The previous single Qwen3.8-Flash-Next llama.cpp preset is gone; this stack is what cyclops serves instead.
 
-llama.cpp (`pkgs.llama-cpp-vulkan`, nixpkgs 1.1.0) listens on `127.0.0.1:8080` in router mode with `models-max = 1`, so one of the GGUF models below is resident at a time. That package ships without a web UI, so `--path` serves the prebuilt Llama Chat assets for build 12359. whisper.cpp stays loaded on its own. Nothing in this stack opens a firewall port. nginx on 443 proxies the three TLS vhosts, with a one-hour read timeout.
+llama.cpp (`pkgs.llama-cpp-vulkan`, nixpkgs 1.1.0) listens on `127.0.0.1:8080` in router mode with `models-max = 3`, so Inkling, Qwen3-Embedding-4B, and Kokoro stay loaded together. A request for Clef, the fourth preset, unloads the least recently used idle model. That package ships without a web UI, so `--path` serves the prebuilt Llama Chat assets for build 12359. whisper.cpp stays loaded on its own. Nothing in this stack opens a firewall port. nginx on 443 proxies the three TLS vhosts, with a one-hour read timeout.
 
 | Service | Bind | Port | URL |
 | --- | --- | --- | --- |
@@ -124,7 +124,7 @@ Kokoro's llama.cpp conversion is published as F32 plus an F16 mmproj. The voices
 
 ### Memory
 
-`ttm.pages_limit` and `ttm.page_pool_size` are `27525120` (105 GiB of 4 KiB pages). That is a cap on how much system RAM the iGPU may map, not a reservation. With one llama.cpp model loaded, the resident weights are one row of the table above plus that model's projector (Inkling is 16.4 GiB of weights at a 16384 context, plus a 330 MiB projector; Clef is 18.2 GiB, plus a 600 MiB projector). Whisper's 1.5 GiB stays mapped as well. Plex and qBittorrent keep using the rest. The on-disk total is about 41.3 GiB because the files are not all loaded at once.
+`ttm.pages_limit` and `ttm.page_pool_size` are `27525120` (105 GiB of 4 KiB pages). That is a cap on how much system RAM the iGPU may map, not a reservation. With `models-max = 3`, the router keeps Inkling (17627940768 bytes plus its 345910944 byte projector), Qwen3-Embedding-4B (4279660224 bytes), and Kokoro (61774240 bytes plus its 208456512 byte projector) resident: 22523742688 bytes, about 21.0 GiB of files. Clef plus its projector is 20169383552 bytes (about 18.8 GiB) and is loaded by unloading whichever of those three was used least recently. Whisper's 1624555275 bytes (about 1.5 GiB) stay mapped on their own. Plex and qBittorrent keep using the rest. The on-disk total is about 41.3 GiB because Clef is not loaded with the other three.
 
 ### Manual steps
 
