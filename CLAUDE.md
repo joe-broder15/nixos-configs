@@ -31,14 +31,15 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   │   ├── namecheap-ddns-updater.nix      # DDNS Updater package and services.ddns-updater block: { domain }: { ... } takes domain as a parameter, hardcodes provider to "namecheap", and sources only the account password from sops-nix; imported by homelab and homelab-cyclops.
 │   │   ├── proxy.nix                      # nginx reverse proxy and ACME wildcard certificate config; imported by homelab and homelab-cyclops. Forces services.resilio.httpListenPort to 9999.
 │   │   ├── resilio.nix                    # Reusable resilio-sync component: web-UI-managed services.resilio, license and WebUI creds sourced from sops-nix, /resilio-shared-folders created via tmpfiles; imported by homelab, homelab-cyclops, thinkpad, and desktop. Listens on 127.0.0.1:9000 unless common/proxy.nix forces 9999.
+│   │   ├── server.nix                     # Shared homelab profile (packages, qBittorrent, Plex, ClamAV, firewall, user, plus base/crypto/synology/resilio/domain/proxy/homer/DDNS); imported by homelab and homelab-cyclops.
 │   │   ├── synology.nix                   # Shared CIFS mount for //synology.local/Library1, with credentials rendered by sops-nix.
 │   │   └── wireguard.nix                  # Reusable wg0 client component: { secretKey, natExternalInterface ? null }: owns wireguard-tools, its sops-nix secret, and networking.wg-quick config; adds networking.nat only when natExternalInterface is set.
 │   ├── desktop/
 │   │   └── configuration.nix              # Desktop-class machine config with GNOME/GDM, same profile as ../thinkpad/configuration.nix plus NVIDIA GPU support (RTX 2080 Super via hardware.nvidia, proprietary driver); imports ../common/base.nix, ../common/crypto.nix and ../common/synology.nix for SOPS-managed CIFS credentials, ../common/resilio.nix for Resilio Sync, ../common/hosts.nix, ../common/logitech.nix, ../common/github-cli.nix for sops-rendered gh auth, and ../common/wireguard.nix (client-only, no NAT; own WireGuard secret, separate from thinkpad's).
 │   ├── homelab/
-│   │   └── configuration.nix              # Proxmox VM host module: packages, networking, users, and service options; imports ../common/base.nix, ../common/crypto.nix, ../common/synology.nix, ../common/resilio.nix, ../common/domain.nix, ../common/proxy.nix, ../common/homer.nix, namecheap-ddns-updater.nix for ddns.clubtropicalexcellent.vip, and ../common/wireguard.nix (NAT out ens18). GRUB on /dev/sda. Hostname homelab-nixos.
+│   │   └── configuration.nix              # Proxmox VM: imports ../common/server.nix and ../common/wireguard.nix (NAT out ens18). GRUB on /dev/sda. Hostname homelab-nixos.
 │   ├── homelab-cyclops/
-│   │   └── configuration.nix              # Same service profile as ../homelab/configuration.nix, importing the same common proxy, homer, domain, and DDNS modules. EFI systemd-boot. WireGuard uses the homelab secret with no NAT. Hostname nixos-cyclops.
+│   │   └── configuration.nix              # Imports ../common/server.nix and ../common/wireguard.nix (homelab secret, no NAT). EFI systemd-boot. Hostname nixos-cyclops.
 │   └── thinkpad/
 │       └── configuration.nix              # ThinkPad T14 desktop config with GNOME/GDM; imports ../common/base.nix, ../common/crypto.nix and ../common/synology.nix for SOPS-managed CIFS credentials, ../common/resilio.nix for Resilio Sync, ../common/hosts.nix, ../common/logitech.nix, ../common/github-cli.nix for sops-rendered gh auth, and ../common/wireguard.nix (client-only, no NAT).
 ├── hardware/

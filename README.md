@@ -11,7 +11,7 @@ NixOS and Home Manager configs for this homelab, built as a flake.
 | `thinkpad` | `configurations/thinkpad/configuration.nix` | `hardware/thinkpad.nix` | `thinkpad-nixos` |
 | `desktop` | `configurations/desktop/configuration.nix` | `hardware/desktop.nix` | `desktop-nixos` |
 
-Proxy, Homer, and the shared domain live in `configurations/common/` and are imported by both homelab hosts. ThinkPad and desktop share a GNOME profile; desktop adds the NVIDIA driver.
+Both homelab hosts import `configurations/common/server.nix` (packages, Plex, qBittorrent, ClamAV, firewall, user, proxy, Homer, and DDNS). Hostname, boot loader, and WireGuard stay in each host file. ThinkPad and desktop share a GNOME profile; desktop adds the NVIDIA driver.
 
 ## Rebuild
 
