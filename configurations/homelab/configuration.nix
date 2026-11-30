@@ -1,5 +1,6 @@
 {
   pkgs,
+  lib,
   ...
 }:
 
@@ -8,6 +9,7 @@
     ../common/base.nix
     ../common/crypto.nix
     ../common/synology.nix
+    ../common/resilio.nix
     # domain.nix supplies the baseDomain module arg consumed by proxy.nix and homer.nix.
     ./domain.nix
     ./proxy.nix
@@ -38,7 +40,6 @@
     tree
     tmux
     homer
-    resilio-sync
     clamav
   ];
 
@@ -62,13 +63,9 @@
       openFirewall = true; # opens Plex's fixed default port (32400)
     };
 
-    resilio = {
-      enable = true;
-      enableWebUI = true;
-      httpListenAddr = "127.0.0.1"; # localhost-only; proxy.nix exposes it externally
-      httpListenPort = 9999; # must match proxy.nix's simplePorts.resilio
-      directoryRoot = "/resilio-shared-folders"; # created below via tmpfiles, owned by rslsync
-    };
+    # common/resilio.nix sets this to 9000 at normal priority (thinkpad and
+    # desktop keep that). Homelab's nginx proxies 9999, so override only here.
+    resilio.httpListenPort = lib.mkForce 9999;
 
     clamav = {
       scanner.enable = true;
@@ -95,9 +92,4 @@
       "wheel" # sudo access; convenience for this shared homelab account
     ];
   };
-
-  # rslsync user/group are created automatically by the resilio module.
-  systemd.tmpfiles.rules = [
-    "d /resilio-shared-folders 0750 rslsync rslsync -"
-  ];
 }

@@ -56,22 +56,33 @@
         inherit system;
         config.allowUnfree = true;
       };
+      # software and hardware are separate arguments so the same software
+      # module can later be paired with a different hardware file.
+      mkHost =
+        {
+          software,
+          hardware,
+          modules ? [ ],
+        }:
+        nixpkgs.lib.nixosSystem {
+          inherit system;
+          modules = [
+            hardware
+            software
+            sops-nix.nixosModules.sops
+          ] ++ modules;
+        };
     in
     {
-      nixosConfigurations.homelab = nixpkgs.lib.nixosSystem {
-        inherit system;
-        modules = [
-          ./configurations/homelab/hardware-configuration.nix
-          ./configurations/homelab/configuration.nix
-          sops-nix.nixosModules.sops
-        ];
+      nixosConfigurations.homelab = mkHost {
+        software = ./configurations/homelab/configuration.nix;
+        hardware = ./hardware/homelab.nix;
       };
 
-      nixosConfigurations.thinkpad = nixpkgs.lib.nixosSystem {
-        inherit system;
+      nixosConfigurations.thinkpad = mkHost {
+        software = ./configurations/thinkpad/configuration.nix;
+        hardware = ./hardware/thinkpad.nix;
         modules = [
-          ./configurations/thinkpad/hardware-configuration.nix
-          ./configurations/thinkpad/configuration.nix
           # zircon's profile is only NixOS-integrated on the desktop-class hosts:
           # homelab is a headless server with no zircon session to manage.
           home-manager.nixosModules.home-manager
@@ -81,15 +92,13 @@
             home-manager.extraSpecialArgs = homeExtraSpecialArgs;
             home-manager.users.zircon = ./home/zircon.nix;
           }
-          sops-nix.nixosModules.sops
         ];
       };
 
-      nixosConfigurations.desktop = nixpkgs.lib.nixosSystem {
-        inherit system;
+      nixosConfigurations.desktop = mkHost {
+        software = ./configurations/desktop/configuration.nix;
+        hardware = ./hardware/desktop.nix;
         modules = [
-          ./configurations/desktop/hardware-configuration.nix
-          ./configurations/desktop/configuration.nix
           # Same desktop-class home-manager wiring as thinkpad, for this second machine.
           home-manager.nixosModules.home-manager
           {
@@ -98,7 +107,6 @@
             home-manager.extraSpecialArgs = homeExtraSpecialArgs;
             home-manager.users.zircon = ./home/zircon.nix;
           }
-          sops-nix.nixosModules.sops
         ];
       };
 
