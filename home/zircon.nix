@@ -48,6 +48,7 @@
     gnomeExtensions.dash-to-panel
     tree
     fastfetch
+    dnsutils # dig, nslookup, host
     gparted
     popsicle
     htop
