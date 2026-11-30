@@ -6,8 +6,7 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 echo "==> nix flake check --no-build"
-# --impure: flake.nix reads /etc/nixos/hardware-configuration.nix from the host.
-if ! nix flake check --no-build --impure; then
+if ! nix flake check --no-build; then
   echo "error: nix flake check failed; commit aborted." >&2
   exit 1
 fi

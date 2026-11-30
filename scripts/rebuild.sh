@@ -12,4 +12,4 @@ fi
 
 CLOSURE_NAME="$1"
 
-sudo nixos-rebuild switch --impure --flake "${REPO_ROOT}#${CLOSURE_NAME}"
+sudo nixos-rebuild switch --flake "${REPO_ROOT}#${CLOSURE_NAME}"
