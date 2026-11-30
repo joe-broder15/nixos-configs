@@ -9,7 +9,7 @@
     ../common/hosts.nix
     ../common/logitech.nix
     ../common/github-cli.nix
-    # No natExternalInterface: this laptop is only ever a wg0 client, never a gateway for other hosts.
+    # Full-tunnel client. Homelab hosts pass qbittorrentOnly instead.
     (import ../common/wireguard.nix { secretKey = "wireguard_secrets/thinkpad_proton_vpn_config"; })
   ];
 

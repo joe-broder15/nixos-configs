@@ -1,11 +1,11 @@
 {
   imports = [
     ../common/server.nix
+    # Same Proton profile as Cyclops. qbittorrentOnly: wg0 is not a default
+    # route and not a gateway for other hosts.
     (import ../common/wireguard.nix {
       secretKey = "wireguard_secrets/homelab_proton_vpn_config";
-      # Unlike thinkpad, this VM routes other hosts' traffic out through the
-      # tunnel, so NAT is enabled on ens18 (this host's WAN-facing interface).
-      natExternalInterface = "ens18";
+      qbittorrentOnly = true;
     })
   ];
 
