@@ -279,9 +279,15 @@
             awk '
               /^\[/ { section = $0 }
               section == "[*]" && $0 == "dedup-cache-models=true" { dedup = 1 }
+              $0 == "cache-ram=0" { cache_ram++ }
+              section == "[Inkling-2-Mini]" && $0 == "cache-ram=0" { inkling_cache_ram = 1 }
               END {
                 if (!dedup) {
                   print "global preset is missing dedup-cache-models=true" > "/dev/stderr"
+                  exit 1
+                }
+                if (!inkling_cache_ram || cache_ram != 1) {
+                  print "cache-ram=0 must be set once, on Inkling-2-Mini" > "/dev/stderr"
                   exit 1
                 }
               }

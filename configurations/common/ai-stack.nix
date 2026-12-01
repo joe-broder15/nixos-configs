@@ -87,6 +87,18 @@ let
       mmproj-url = "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/main/mmproj-Inkling-2-Mini-Q8_0.gguf";
       # Chat template. The Q8_0 projector is what accepts images.
       jinja = true;
+      # RAM prompt cache. v1.1.0 server_slot::prompt_save copies slot KV
+      # through llama_context::state_seq_get_data. On Vulkan that reaches
+      # ggml_backend_tensor_get_n with a KV view whose data is NULL and
+      # aborts (ggml/src/ggml-backend.cpp). cache_idle_slots does this for
+      # every idle slot when a task starts. update_prompt_cache does it for
+      # the selected slot when f_keep is below 0.5. cache-ram 0 does not
+      # create the cache (server_context_impl::load_model). init() then
+      # disables cache-idle-slots, which requires cache-ram. The slot still
+      # reuses its own KV prefix. --no-cache-idle-slots leaves
+      # update_prompt_cache. Issue 33325 is this assert on Inkling-2-Mini
+      # with Vulkan, still open after v1.1.0. PR 25584 is unmerged.
+      cache-ram = 0;
       # GGUF inkling2_loop.context_length. rope.dimension_count is 0.
       # There are no YaRN keys. An explicit ctx-size is not reduced by --fit.
       ctx-size = 1048576;
