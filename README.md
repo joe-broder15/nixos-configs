@@ -83,11 +83,11 @@ That command uses your personal key at `~/.config/sops/age/keys.txt`. Create one
 
 `configurations/common/ai-stack.nix` is imported by `cyclops` only. Plex, qBittorrent, and the rest of `configurations/common/server.nix` are unchanged. The previous single Qwen3.8-Flash-Next llama.cpp preset is gone; this stack is what cyclops serves instead.
 
-llama.cpp (`pkgs.llama-cpp-vulkan`, nixpkgs 1.1.0) listens on `127.0.0.1:8080` in router mode with `models-max = 3`, so Inkling, Qwen3-Embedding-4B, and Kokoro stay loaded together. A request for Clef, the fourth preset, unloads the least recently used idle model. That package ships without a web UI, so `--path` serves the prebuilt Llama Chat assets for build 12359. whisper.cpp stays loaded on its own. Nothing in this stack opens a firewall port. nginx on 443 proxies the TLS vhosts, with a one-hour read timeout.
+llama.cpp (`pkgs.llama-cpp-vulkan`, nixpkgs 1.1.0) listens on `0.0.0.0:8080` in router mode with `models-max = 3`, so Inkling, Qwen3-Embedding-4B, and Kokoro stay loaded together. A request for Clef, the fourth preset, unloads the least recently used idle model. That package ships without a web UI, so `--path` serves the prebuilt Llama Chat assets for build 12359. whisper.cpp stays loaded on its own. llama.cpp opens TCP 8080. The other services in this stack do not open a firewall port. The router does not set `--api-key`, so any host that can reach port 8080 can call the API. `settings.api-key` is the module's `--api-key` and is not set. nginx on 443 still proxies the TLS vhosts to `127.0.0.1`, with a one-hour read timeout. Workstations reach the router as `http://cyclops.local:8080` (`cyclops.local` in `configurations/common/hosts.nix`).
 
 | Service | Bind | Port | URL |
 | --- | --- | --- | --- |
-| llama.cpp router | `127.0.0.1` | 8080 | `https://llama.local.clubtropicalexcellent.vip` |
+| llama.cpp router | `0.0.0.0` | 8080 | `https://llama.local.clubtropicalexcellent.vip` |
 | Open WebUI | `127.0.0.1` | 8083 | `https://openwebui.local.clubtropicalexcellent.vip` |
 | whisper.cpp | `127.0.0.1` | 8084 | `https://whisper.local.clubtropicalexcellent.vip` |
 | SearXNG | `127.0.0.1` | 8888 | `https://searxng.local.clubtropicalexcellent.vip` |

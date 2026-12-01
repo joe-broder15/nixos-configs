@@ -135,7 +135,8 @@ let
   logo = name: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${name}.png";
 
   # Same TLS shape as common/proxy.nix's localProxy, plus a long read timeout
-  # so a generation or a transcription is not cut off. Backends stay on localhost.
+  # so a generation or a transcription is not cut off. Each vhost still
+  # proxies to 127.0.0.1. llama-server answers there because it binds 0.0.0.0.
   localProxy = port: {
     forceSSL = true;
     useACMEHost = baseDomain;
@@ -166,12 +167,12 @@ in
     {
       assertions = [
         {
-          assertion = config.services.llama-cpp.settings.host == "127.0.0.1";
-          message = "ai-stack llama.cpp must listen on localhost";
+          assertion = config.services.llama-cpp.settings.host == "0.0.0.0";
+          message = "ai-stack llama.cpp must listen on 0.0.0.0 so the LAN and the nginx localhost proxy can both reach it";
         }
         {
-          assertion = config.services.llama-cpp.openFirewall == false;
-          message = "ai-stack llama.cpp must not open a firewall port";
+          assertion = config.services.llama-cpp.openFirewall;
+          message = "ai-stack llama.cpp must open its listen port in the firewall";
         }
       ];
 
@@ -195,9 +196,13 @@ in
       services.llama-cpp = {
         enable = true;
         package = llamaPkg;
-        openFirewall = false;
+        # 0.0.0.0 keeps 127.0.0.1 working for nginx and Open WebUI.
+        # No api-key: llama-server does not check Authorization.
+        # Anyone who can open this port can call the API. The first-party
+        # lock is settings.api-key, which the module passes as --api-key.
+        openFirewall = true;
         settings = {
-          host = "127.0.0.1";
+          host = "0.0.0.0";
           port = llamaPort;
           # Keep Inkling (chat, with its mmproj), Qwen3-Embedding-4B, and
           # Kokoro loaded together. Clef is the fourth preset. Whisper is a

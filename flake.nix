@@ -125,12 +125,16 @@
         in
         assert nixpkgs.lib.elem "ttm.pages_limit=27525120" params;
         assert nixpkgs.lib.elem "ttm.page_pool_size=27525120" params;
-        assert cyclops.config.services.llama-cpp.settings.host == "127.0.0.1";
+        assert cyclops.config.services.llama-cpp.settings.host == "0.0.0.0";
         assert cyclops.config.services.llama-cpp.settings.port == 8080;
         assert cyclops.config.services.llama-cpp.settings.models-max == 3;
         assert cyclops.config.services.llama-cpp.settings.path != null;
-        assert cyclops.config.services.llama-cpp.openFirewall == false;
-        assert !(nixpkgs.lib.elem 8080 cyclops.config.networking.firewall.allowedTCPPorts);
+        assert !(cyclops.config.services.llama-cpp.settings ? "api-key");
+        assert cyclops.config.services.llama-cpp.openFirewall;
+        assert nixpkgs.lib.elem 8080 cyclops.config.networking.firewall.allowedTCPPorts;
+        assert
+          cyclops.config.services.nginx.virtualHosts."llama.local.clubtropicalexcellent.vip".locations."/".proxyPass
+          == "http://127.0.0.1:8080";
         assert !(nixpkgs.lib.elem 8084 cyclops.config.networking.firewall.allowedTCPPorts);
         assert !(nixpkgs.lib.elem 8888 cyclops.config.networking.firewall.allowedTCPPorts);
         assert cyclops.config.services.searx.enable;
@@ -188,19 +192,17 @@
         assert proxmox.config.services.searx.enable == false;
         assert !(proxmox.config.services.nginx.virtualHosts ? "searxng.local.clubtropicalexcellent.vip");
         assert !(cyclops.config.systemd.services ? ai-models-fetch);
-        assert !(
-          nixpkgs.lib.any (rule: nixpkgs.lib.hasInfix "/var/lib/models" rule)
-            cyclops.config.systemd.tmpfiles.rules
+        assert
+          !(nixpkgs.lib.any (
+            rule: nixpkgs.lib.hasInfix "/var/lib/models" rule
+          ) cyclops.config.systemd.tmpfiles.rules);
+        assert nixpkgs.lib.elem "LLAMA_CACHE=/var/cache/llama-cpp"
+          cyclops.config.systemd.services.llama-cpp.serviceConfig.Environment;
+        assert nixpkgs.lib.hasInfix "whisper-cpp-download-ggml-model large-v3-turbo /var/lib/whisper-cpp" (
+          builtins.toJSON cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStartPre
         );
-        assert
-          nixpkgs.lib.elem "LLAMA_CACHE=/var/cache/llama-cpp"
-            cyclops.config.systemd.services.llama-cpp.serviceConfig.Environment;
-        assert
-          nixpkgs.lib.hasInfix "whisper-cpp-download-ggml-model large-v3-turbo /var/lib/whisper-cpp"
-            (builtins.toJSON cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStartPre);
-        assert
-          nixpkgs.lib.hasInfix "/var/lib/whisper-cpp/ggml-large-v3-turbo.bin"
-            cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStart;
+        assert nixpkgs.lib.hasInfix "/var/lib/whisper-cpp/ggml-large-v3-turbo.bin"
+          cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStart;
         pkgs.runCommand "cyclops-ai-stack-check"
           {
             preset = cyclops.config.services.llama-cpp.settings.models-preset;
