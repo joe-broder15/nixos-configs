@@ -188,10 +188,8 @@
         assert proxmox.config.services.searx.enable == false;
         assert !(proxmox.config.services.nginx.virtualHosts ? "searxng.local.clubtropicalexcellent.vip");
         assert !(cyclops.config.systemd.services ? ai-models-fetch);
-        assert
-          nixpkgs.lib.elem "R /var/lib/models - - - - -" cyclops.config.systemd.tmpfiles.rules;
         assert !(
-          nixpkgs.lib.any (nixpkgs.lib.hasInfix "/var/cache/llama-cpp")
+          nixpkgs.lib.any (rule: nixpkgs.lib.hasInfix "/var/lib/models" rule)
             cyclops.config.systemd.tmpfiles.rules
         );
         assert
