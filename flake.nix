@@ -219,9 +219,16 @@
             grep -F 'embedding=true' "$preset"
             grep -F 'mmproj=/var/lib/models/kokoro/mmproj-Kokoro-82M-F16.gguf' "$preset"
             grep -F 'tts-voice=af_heart' "$preset"
-            grep -F 'ctx-size=16384' "$preset"
-            grep -F 'ctx-size=8192' "$preset"
-            grep -F 'ctx-size=2048' "$preset"
+            grep -F 'ctx-size=1048576' "$preset"
+            grep -F 'ctx-size=262144' "$preset"
+            grep -F 'ctx-size=40960' "$preset"
+            grep -F 'ctx-size=512' "$preset"
+            grep -F 'batch-size=262144' "$preset"
+            grep -F 'ubatch-size=262144' "$preset"
+            grep -F 'batch-size=8192' "$preset"
+            grep -F 'ubatch-size=8192' "$preset"
+            grep -F 'batch-size=512' "$preset"
+            grep -F 'ubatch-size=512' "$preset"
             if grep -q -F 'Qwen3.8-Flash-Next' "$preset"; then
               echo "Qwen3.8-Flash-Next preset was reintroduced" >&2
               exit 1
