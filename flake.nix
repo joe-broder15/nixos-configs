@@ -192,17 +192,19 @@
         assert proxmox.config.services.searx.enable == false;
         assert !(proxmox.config.services.nginx.virtualHosts ? "searxng.local.clubtropicalexcellent.vip");
         assert !(cyclops.config.systemd.services ? ai-models-fetch);
-        assert
-          !(nixpkgs.lib.any (
-            rule: nixpkgs.lib.hasInfix "/var/lib/models" rule
-          ) cyclops.config.systemd.tmpfiles.rules);
-        assert nixpkgs.lib.elem "LLAMA_CACHE=/var/cache/llama-cpp"
-          cyclops.config.systemd.services.llama-cpp.serviceConfig.Environment;
-        assert nixpkgs.lib.hasInfix "whisper-cpp-download-ggml-model large-v3-turbo /var/lib/whisper-cpp" (
-          builtins.toJSON cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStartPre
+        assert !(
+          nixpkgs.lib.any (rule: nixpkgs.lib.hasInfix "/var/lib/models" rule)
+            cyclops.config.systemd.tmpfiles.rules
         );
-        assert nixpkgs.lib.hasInfix "/var/lib/whisper-cpp/ggml-large-v3-turbo.bin"
-          cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStart;
+        assert
+          nixpkgs.lib.elem "LLAMA_CACHE=/var/cache/llama-cpp"
+            cyclops.config.systemd.services.llama-cpp.serviceConfig.Environment;
+        assert
+          nixpkgs.lib.hasInfix "whisper-cpp-download-ggml-model large-v3-turbo /var/lib/whisper-cpp"
+            (builtins.toJSON cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStartPre);
+        assert
+          nixpkgs.lib.hasInfix "/var/lib/whisper-cpp/ggml-large-v3-turbo.bin"
+            cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStart;
         pkgs.runCommand "cyclops-ai-stack-check"
           {
             preset = cyclops.config.services.llama-cpp.settings.models-preset;
