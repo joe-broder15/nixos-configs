@@ -79,32 +79,46 @@ let
       mmproj-url = "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/main/mmproj-Inkling-2-Mini-Q8_0.gguf";
       # Chat template. The Q8_0 projector is what accepts images.
       jinja = true;
-      # Pinned so --fit cannot grow toward the model's full context.
-      ctx-size = 16384;
+      # GGUF inkling2_loop.context_length. rope.dimension_count is 0.
+      # There are no YaRN keys. An explicit ctx-size is not reduced by --fit.
+      ctx-size = 1048576;
+      # q8_0 V requires Flash Attention. flash-attn is already on.
+      # Head dim 128 divides the q8_0 block size of 32.
+      cache-type-k = "q8_0";
+      cache-type-v = "q8_0";
     };
     # Clef answers /v1/systemone. A clef child does not serve chat completions.
-    # The whole prompt is one batch, so it has to fit in ubatch-size.
+    # No KV cache: the whole prompt is one forward pass, so the batch and
+    # the ubatch match clef.context_length. There are no RoPE scaling keys.
     # The projector is what accepts images on that endpoint.
     Clef = gpu // {
       hf-repo = "ggml-org/Clef-GGUF";
       hf-file = "Clef-Q4_K_M.gguf";
       mmproj-url = "https://huggingface.co/ggml-org/Clef-GGUF/resolve/main/mmproj-Clef-Q8_0.gguf";
-      ctx-size = 8192;
-      batch-size = 8192;
-      ubatch-size = 8192;
+      ctx-size = 262144;
+      batch-size = 262144;
+      ubatch-size = 262144;
     };
     # Qwen's llama.cpp example: --embedding --pooling last -ub 8192.
+    # GGUF qwen3.context_length is 40960. rope_scaling is null and there
+    # is no sliding window. The ubatch stays 8192; the KV cache holds the rest.
     "Qwen3-Embedding-4B" = gpu // {
       hf-repo = "Qwen/Qwen3-Embedding-4B-GGUF";
       hf-file = "Qwen3-Embedding-4B-Q8_0.gguf";
       embedding = true;
       pooling = "last";
       no-mmproj = true;
-      ctx-size = 8192;
+      ctx-size = 40960;
       batch-size = 8192;
       ubatch-size = 8192;
+      # Same q8_0 KV cache as Inkling. Head dim 128 divides the block size.
+      cache-type-k = "q8_0";
+      cache-type-v = "q8_0";
     };
     # Voices ship inside the mmproj. Default voice is the model's own default.
+    # GGUF kokoro.context_length. The position table has this many rows.
+    # Attention is non-causal and there is no KV cache, so one segment
+    # has to fit in the ubatch. Text above 510 phonemes is split.
     "Kokoro-82M" = {
       hf-repo = "ggml-org/Kokoro-82M-GGUF";
       hf-file = "Kokoro-82M-F32.gguf";
@@ -112,8 +126,9 @@ let
       tts-voice = "af_heart";
       n-gpu-layers = 99;
       fit = "off";
-      # The model splits text above 510 phonemes. 2048 tokens covers a segment.
-      ctx-size = 2048;
+      ctx-size = 512;
+      batch-size = 512;
+      ubatch-size = 512;
     };
   };
 
