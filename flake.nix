@@ -145,12 +145,62 @@
         assert
           cyclops.config.services.nginx.virtualHosts."llama.local.clubtropicalexcellent.vip".locations."/".proxyPass
           == "http://127.0.0.1:8080";
+        assert
+          cyclops.config.services.nginx.virtualHosts."llama.local.clubtropicalexcellent.vip".locations."/".proxyWebsockets;
+        assert nixpkgs.lib.hasInfix "proxy_buffering off;"
+          cyclops.config.services.nginx.virtualHosts."llama.local.clubtropicalexcellent.vip".locations."/".extraConfig;
+        assert nixpkgs.lib.hasInfix "proxy_read_timeout 3600s;"
+          cyclops.config.services.nginx.virtualHosts."llama.local.clubtropicalexcellent.vip".locations."/".extraConfig;
+        assert nixpkgs.lib.hasInfix "proxy_send_timeout 3600s;"
+          cyclops.config.services.nginx.virtualHosts."llama.local.clubtropicalexcellent.vip".locations."/".extraConfig;
+        assert
+          !(nixpkgs.lib.hasInfix "proxy_set_header"
+            cyclops.config.services.nginx.virtualHosts."llama.local.clubtropicalexcellent.vip".locations."/".extraConfig
+          );
+        assert
+          cyclops.config.services.nginx.virtualHosts."llama.local.clubtropicalexcellent.vip".locations."/".recommendedProxySettings;
+        assert
+          cyclops.config.services.nginx.virtualHosts."llama.local.clubtropicalexcellent.vip".extraConfig == ''
+            client_max_body_size 1024m;
+          '';
+        assert
+          cyclops.config.services.nginx.virtualHosts."openwebui.local.clubtropicalexcellent.vip".locations."/".proxyPass
+          == "http://127.0.0.1:8083";
+        assert
+          cyclops.config.services.nginx.virtualHosts."openwebui.local.clubtropicalexcellent.vip".locations."/ws/socket.io".proxyPass
+          == "http://127.0.0.1:8083";
+        assert
+          cyclops.config.services.nginx.virtualHosts."openwebui.local.clubtropicalexcellent.vip".locations."/ws/socket.io".proxyWebsockets;
+        assert
+          cyclops.config.services.nginx.virtualHosts."openwebui.local.clubtropicalexcellent.vip".locations."/".recommendedProxySettings;
+        assert
+          cyclops.config.services.nginx.virtualHosts."openwebui.local.clubtropicalexcellent.vip".locations."/ws/socket.io".recommendedProxySettings;
+        assert nixpkgs.lib.hasInfix "proxy_buffering off;"
+          cyclops.config.services.nginx.virtualHosts."openwebui.local.clubtropicalexcellent.vip".locations."/ws/socket.io".extraConfig;
+        assert nixpkgs.lib.hasInfix "proxy_read_timeout 3600s;"
+          cyclops.config.services.nginx.virtualHosts."openwebui.local.clubtropicalexcellent.vip".locations."/".extraConfig;
+        assert nixpkgs.lib.hasInfix "proxy_send_timeout 3600s;"
+          cyclops.config.services.nginx.virtualHosts."openwebui.local.clubtropicalexcellent.vip".locations."/ws/socket.io".extraConfig;
+        assert
+          !(nixpkgs.lib.hasInfix "proxy_set_header"
+            cyclops.config.services.nginx.virtualHosts."openwebui.local.clubtropicalexcellent.vip".locations."/".extraConfig
+          );
+        assert
+          !(nixpkgs.lib.hasInfix "proxy_set_header"
+            cyclops.config.services.nginx.virtualHosts."openwebui.local.clubtropicalexcellent.vip".locations."/ws/socket.io".extraConfig
+          );
+        assert
+          cyclops.config.services.nginx.virtualHosts."openwebui.local.clubtropicalexcellent.vip".extraConfig
+          == ''
+            client_max_body_size 1024m;
+          '';
+        assert cyclops.config.services.nginx.recommendedProxySettings;
         assert !(nixpkgs.lib.elem 8084 cyclops.config.networking.firewall.allowedTCPPorts);
         assert !(nixpkgs.lib.elem 8888 cyclops.config.networking.firewall.allowedTCPPorts);
         assert cyclops.config.services.searx.enable;
         assert cyclops.config.services.searx.package.pname == "searxng";
         assert cyclops.config.services.searx.openFirewall == false;
-        assert cyclops.config.services.searx.redisCreateLocally;
+        assert cyclops.config.services.searx.redisCreateLocally == false;
         assert cyclops.config.services.searx.configureUwsgi == false;
         assert cyclops.config.services.searx.configureNginx == false;
         assert
@@ -162,7 +212,7 @@
         assert cyclops.config.services.searx.settings.server.bind_address == "127.0.0.1";
         assert cyclops.config.services.searx.settings.server.port == 8888;
         assert cyclops.config.services.searx.settings.server.secret_key == "$SEARXNG_SECRET";
-        assert cyclops.config.services.searx.settings.server.limiter == true;
+        assert cyclops.config.services.searx.settings.server.limiter == false;
         assert cyclops.config.services.searx.settings.server.public_instance == false;
         assert
           cyclops.config.services.searx.settings.server.base_url
@@ -172,13 +222,9 @@
             "html"
             "json"
           ];
-        assert
-          cyclops.config.services.searx.limiterSettings.botdetection.ip_lists.pass_ip == [ "127.0.0.1" ];
-        assert cyclops.config.services.redis.servers.searx.enable;
-        assert cyclops.config.services.redis.servers.searx.port == 0;
-        assert
-          cyclops.config.services.searx.settings.valkey.url
-          == "unix://${cyclops.config.services.redis.servers.searx.unixSocket}";
+        assert cyclops.config.services.searx.limiterSettings == { };
+        assert cyclops.config.services.searx.settings.valkey == { };
+        assert !(cyclops.config.services.redis.servers ? searx);
         assert cyclops.config.services.open-webui.environment.AUDIO_STT_ENGINE == "openai";
         assert
           cyclops.config.services.open-webui.environment.AUDIO_STT_OPENAI_API_BASE_URL
@@ -189,6 +235,10 @@
         assert
           cyclops.config.services.open-webui.environment.SEARXNG_QUERY_URL
           == "http://127.0.0.1:8888/search?q=<query>";
+        assert cyclops.config.services.open-webui.environment.ENABLE_PERSISTENT_CONFIG == "False";
+        assert
+          cyclops.config.services.open-webui.environment.DEFAULT_MODEL_METADATA
+          == builtins.toJSON { defaultFeatureIds = [ "web_search" ]; };
         assert
           cyclops.config.services.nginx.virtualHosts."searxng.local.clubtropicalexcellent.vip".forceSSL;
         assert
