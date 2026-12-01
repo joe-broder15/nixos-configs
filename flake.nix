@@ -125,12 +125,27 @@
         in
         assert nixpkgs.lib.elem "ttm.pages_limit=27525120" params;
         assert nixpkgs.lib.elem "ttm.page_pool_size=27525120" params;
-        assert cyclops.config.services.llama-cpp.settings.host == "127.0.0.1";
+        assert cyclops.config.services.llama-cpp.settings.host == "0.0.0.0";
         assert cyclops.config.services.llama-cpp.settings.port == 8080;
         assert cyclops.config.services.llama-cpp.settings.models-max == 3;
         assert cyclops.config.services.llama-cpp.settings.path != null;
+        assert !(cyclops.config.services.llama-cpp.settings ? "api-key");
         assert cyclops.config.services.llama-cpp.openFirewall == false;
+        assert cyclops.config.networking.nftables.enable == false;
+        assert cyclops.config.networking.firewall.backend == "iptables";
+        assert nixpkgs.lib.elem "lo" cyclops.config.networking.firewall.trustedInterfaces;
         assert !(nixpkgs.lib.elem 8080 cyclops.config.networking.firewall.allowedTCPPorts);
+        assert nixpkgs.lib.hasInfix
+          "iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport 8080 -j nixos-fw-accept"
+          cyclops.config.networking.firewall.extraCommands;
+        assert
+          !(nixpkgs.lib.any (
+            line: nixpkgs.lib.hasInfix "ip6tables" line && nixpkgs.lib.hasInfix "8080" line
+          ) (nixpkgs.lib.splitString "\n" cyclops.config.networking.firewall.extraCommands));
+        assert
+          cyclops.config.services.nginx.virtualHosts."llama.local.clubtropicalexcellent.vip".locations."/".proxyPass
+          == "http://127.0.0.1:8080";
+        assert !(nixpkgs.lib.elem 8084 cyclops.config.networking.firewall.allowedTCPPorts);
         assert !(nixpkgs.lib.elem 8888 cyclops.config.networking.firewall.allowedTCPPorts);
         assert cyclops.config.services.searx.enable;
         assert cyclops.config.services.searx.package.pname == "searxng";
@@ -195,10 +210,10 @@
         assert !(cyclops.config.systemd.services ? whisper-cpp);
         assert !(cyclops.config.users.users ? whisper);
         assert !(cyclops.config.services.nginx.virtualHosts ? "whisper.local.clubtropicalexcellent.vip");
-        assert !(
-          nixpkgs.lib.any (rule: nixpkgs.lib.hasInfix "/var/lib/models" rule)
-            cyclops.config.systemd.tmpfiles.rules
-        );
+        assert
+          !(nixpkgs.lib.any (
+            rule: nixpkgs.lib.hasInfix "/var/lib/models" rule
+          ) cyclops.config.systemd.tmpfiles.rules);
         assert
           !(nixpkgs.lib.any (
             group: nixpkgs.lib.any (item: item.name == "Whisper") (group.items or [ ])

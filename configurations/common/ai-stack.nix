@@ -140,7 +140,8 @@ let
   logo = name: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${name}.png";
 
   # Same TLS shape as common/proxy.nix's localProxy, plus a long read timeout
-  # so a generation or a transcription is not cut off. Backends stay on localhost.
+  # so a generation or a transcription is not cut off. Each vhost still
+  # proxies to 127.0.0.1. llama-server answers there because it binds 0.0.0.0.
   localProxy = port: {
     forceSSL = true;
     useACMEHost = baseDomain;
@@ -171,12 +172,20 @@ in
     {
       assertions = [
         {
-          assertion = config.services.llama-cpp.settings.host == "127.0.0.1";
-          message = "ai-stack llama.cpp must listen on localhost";
+          assertion = config.services.llama-cpp.settings.host == "0.0.0.0";
+          message = "ai-stack llama.cpp must listen on 0.0.0.0 so the LAN and the nginx localhost proxy can both reach it";
         }
         {
           assertion = config.services.llama-cpp.openFirewall == false;
-          message = "ai-stack llama.cpp must not open a firewall port";
+          message = "ai-stack llama.cpp must not open its port on every interface";
+        }
+        {
+          assertion = !(lib.elem llamaPort config.networking.firewall.allowedTCPPorts);
+          message = "ai-stack llama.cpp port must not be in allowedTCPPorts";
+        }
+        {
+          assertion = config.networking.firewall.backend == "iptables";
+          message = "ai-stack llama.cpp LAN rule is an iptables extraCommands rule";
         }
       ];
 
@@ -190,9 +199,12 @@ in
       services.llama-cpp = {
         enable = true;
         package = llamaPkg;
+        # 0.0.0.0 keeps 127.0.0.1 working for nginx and Open WebUI.
+        # No api-key. The firewall, not the server, limits who can connect.
+        # openFirewall would accept 8080 on every interface, including wg0.
         openFirewall = false;
         settings = {
-          host = "127.0.0.1";
+          host = "0.0.0.0";
           port = llamaPort;
           # Keep Inkling (chat, with its mmproj), Qwen3-Embedding-4B, and
           # Kokoro loaded together. Clef and Qwen3-ASR-1.7B are the other
@@ -213,6 +225,14 @@ in
           path = llamaUi;
         };
       };
+
+      # Cyclops uses the iptables firewall (nftables is off). Loopback is a
+      # trusted interface, so nginx on 127.0.0.1:8080 is accepted before this
+      # rule. New connections to 8080 are accepted only from 192.168.1.0/24
+      # and not when they arrive on wg0. IPv6 has no matching allow rule.
+      networking.firewall.extraCommands = ''
+        iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString llamaPort} -j nixos-fw-accept
+      '';
 
       systemd.services.llama-cpp = {
         # The router downloads a model on first use. Wait until the network
