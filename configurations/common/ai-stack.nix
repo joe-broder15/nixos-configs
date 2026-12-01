@@ -139,22 +139,44 @@ let
 
   logo = name: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${name}.png";
 
-  # Same TLS shape as common/proxy.nix's localProxy, plus a long read timeout
-  # so a generation or a transcription is not cut off. Each vhost still
+  # Same TLS shape as common/proxy.nix's localProxy. Each vhost still
   # proxies to 127.0.0.1. llama-server answers there because it binds 0.0.0.0.
+  #
+  # proxy.nix sets services.nginx.recommendedProxySettings. These locations
+  # leave that default on. proxyWebsockets adds Upgrade and Connection in
+  # the location, and nginx then ignores proxy_set_header inherited from
+  # the http block. The location's own recommended-proxy include is what
+  # sends Host, X-Real-IP, and X-Forwarded-* exactly once. extraConfig does
+  # not repeat them.
+  #
+  # proxy_buffering off and the hour-long timeouts are for SSE. A generation
+  # or a transcription must not be buffered or cut off at the http-level 60s.
+  proxyLocation = port: {
+    proxyPass = "http://127.0.0.1:${toString port}";
+    proxyWebsockets = true;
+    extraConfig = ''
+      proxy_read_timeout 3600s;
+      proxy_send_timeout 3600s;
+      proxy_buffering off;
+    '';
+  };
   localProxy = port: {
     forceSSL = true;
     useACMEHost = baseDomain;
-    locations."/" = {
-      proxyPass = "http://127.0.0.1:${toString port}";
-      proxyWebsockets = true;
+    locations."/" = proxyLocation port;
+  };
+  # The nginx module's client_max_body_size is 10m. That rejects an Open
+  # WebUI upload and a llama.cpp transcription before the service sees them.
+  # 1024m covers a long wav (48 kHz stereo 16-bit is about 576 MB per hour)
+  # and a large document. Other vhosts stay at 10m.
+  largeUploadProxy =
+    port:
+    localProxy port
+    // {
       extraConfig = ''
-        proxy_read_timeout 3600s;
-        proxy_send_timeout 3600s;
-        proxy_buffering off;
+        client_max_body_size 1024m;
       '';
     };
-  };
 in
 {
   options.services.aiStack.hfTokenKey = lib.mkOption {
@@ -311,6 +333,20 @@ in
           ENABLE_WEB_SEARCH = "True";
           WEB_SEARCH_ENGINE = "searxng";
           SEARXNG_QUERY_URL = "http://127.0.0.1:${toString searxPort}/search?q=<query>";
+          # Per-chat toggle. 0.13.4 has no env var that only flips it.
+          # Chat.svelte sets webSearchEnabled when every selected model's
+          # meta.defaultFeatureIds contains "web_search"
+          # (src/lib/components/chat/Chat.svelte, defaultFeature).
+          # utils/models.py copies models.default_metadata onto a model
+          # that does not already set that key (config.py DEFAULT_CONFIG).
+          # The key is persistent: a config-table row overrides the env
+          # while ENABLE_PERSISTENT_CONFIG stays at its default of True.
+          # It is False above, so this env is what the process reads.
+          # A workspace model that saved its own defaultFeatureIds keeps
+          # that list. A new chat is what picks this up.
+          DEFAULT_MODEL_METADATA = builtins.toJSON {
+            defaultFeatureIds = [ "web_search" ];
+          };
         };
       };
 
@@ -319,11 +355,21 @@ in
       # settings.yml in the Nix store contains the literal $SEARXNG_SECRET.
       # searx-init substitutes the sops value at activation. SearXNG also
       # overwrites server.secret_key from that same environment variable.
+      #
+      # The limiter stays off. Browsers reach this host through nginx, and
+      # the limiter answered those with HTTP 429. Open WebUI calls
+      # 127.0.0.1. Nothing here is public. redisCreateLocally and
+      # limiterSettings existed only for that limiter: the NixOS module
+      # starts Redis and sets valkey.url when redisCreateLocally is true
+      # (nixos/modules/services/networking/searx.nix). SearXNG's own
+      # default valkey.url is false, and limiter.initialize returns before
+      # it requires Valkey when limiter and public_instance are both false.
+      # search.formats stays html and json. Open WebUI requests format=json.
+      # That list is not a limiter setting.
       services.searx = {
         enable = true;
         package = pkgs.searxng;
         openFirewall = false;
-        redisCreateLocally = true;
         environmentFile = config.sops.templates."searxng.env".path;
         settings = {
           server = {
@@ -331,23 +377,13 @@ in
             port = searxPort;
             base_url = "https://${searxHost}/";
             secret_key = "$SEARXNG_SECRET";
-            limiter = true;
+            limiter = false;
             public_instance = false;
           };
           search.formats = [
             "html"
             "json"
           ];
-        };
-        # JSON requests are capped at 4 per hour per IP (API_MAX in this
-        # SearXNG). Open WebUI calls 127.0.0.1 directly, so that address is
-        # on the pass list and is not counted. Browsers arrive through nginx.
-        # The default trusted proxy list already includes 127.0.0.0/8, so the
-        # limiter sees the browser address. link_token stays at its default
-        # (false). A link token rejects a client that did not load the HTML
-        # page, and that would block the Open WebUI API.
-        limiterSettings = {
-          botdetection.ip_lists.pass_ip = [ "127.0.0.1" ];
         };
       };
 
@@ -371,8 +407,13 @@ in
       };
 
       services.nginx.virtualHosts = {
-        "llama.${baseDomain}" = localProxy llamaPort;
-        "openwebui.${baseDomain}" = localProxy openWebuiPort;
+        "llama.${baseDomain}" = largeUploadProxy llamaPort;
+        # /ws/socket.io is the socket.io path in Open WebUI 0.13.4
+        # (src/routes/+layout.svelte). The same proxy location as /
+        # keeps the upgrade, the SSE timeouts, and the forwarded headers.
+        "openwebui.${baseDomain}" = lib.recursiveUpdate (largeUploadProxy openWebuiPort) {
+          locations."/ws/socket.io" = proxyLocation openWebuiPort;
+        };
         ${searxHost} = localProxy searxPort;
       };
 
