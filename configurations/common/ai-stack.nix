@@ -60,7 +60,23 @@ let
     fit-target = 4096;
   };
 
+  # Router mode lists three sources (server_models::load_models). This host
+  # sets no --models-dir. The other two are this file and the Hugging Face
+  # cache at LLAMA_CACHE. load_from_cache names each cached GGUF
+  # "<user>/<repo>:<quant>". A section name such as Inkling-2-Mini does not
+  # match that, so both rows stay. Llama Chat shows "Inkling-2-Mini" and
+  # "ggml-org/Inkling-2-Mini" with tag IQ4_NL.
+  #
+  # dedup-cache-models is a preset key, not a llama-server flag
+  # (is_preset_only, added only by common_params_add_preset_options).
+  # The [*] section is copied onto every preset. load_models then hides a
+  # cache row from GET /models and GET /v1/models when that row's file is
+  # the preset's hf-repo plus hf-file. The preset id stays. Downloads still
+  # use LLAMA_CACHE. A hidden id still loads if a client asks for it.
   modelsPreset = (pkgs.formats.ini { }).generate "llama-cpp-models-preset.ini" {
+    "*" = {
+      dedup-cache-models = true;
+    };
     # hf-file selects the weight name. The colon tag on hf-repo is a quant
     # name, not a git commit, so these lines follow the repo's main branch.
     # mmproj-url names the Q8_0 projector. Auto-download would pick the

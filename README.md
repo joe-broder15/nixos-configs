@@ -109,7 +109,7 @@ Each llama.cpp preset uses that model's GGUF context length. Inkling is 1048576.
 
 ### Weights
 
-llama-server downloads each router model on first use. The preset sets `hf-repo` and `hf-file`. Each projector is an `mmproj-url`. The NixOS module sets `LLAMA_CACHE=/var/cache/llama-cpp`. llama.cpp 1.1.0 follows the repository `main` branch. `--hf-repo` accepts `<user>/<model>[:quant]`. The text after `:` is a quant name, not a git commit. The cache checks the HTTP ETag. It does not check a sha256. The bytes are not in the Nix store. About 42.1 GiB of files (45213870848 bytes):
+llama-server downloads each router model on first use. The preset sets `hf-repo` and `hf-file`. Each projector is an `mmproj-url`. The NixOS module sets `LLAMA_CACHE=/var/cache/llama-cpp`. llama.cpp 1.1.0 follows the repository `main` branch. `--hf-repo` accepts `<user>/<model>[:quant]`. The text after `:` is a quant name, not a git commit. The cache checks the HTTP ETag. It does not check a sha256. The bytes are not in the Nix store. The preset's `[*]` section sets `dedup-cache-models`, so a GGUF already in that cache is omitted from `GET /models` when a preset names the same file. The preset section name stays the model id. About 42.1 GiB of files (45213870848 bytes):
 
 | Role | Repo | File | Bytes |
 | --- | --- | --- | --- |
