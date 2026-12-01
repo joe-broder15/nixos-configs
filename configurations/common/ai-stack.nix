@@ -6,8 +6,8 @@
 # model from Hugging Face into LLAMA_CACHE (the NixOS module sets that to
 # /var/cache/llama-cpp). The preset names the file with hf-file and the
 # projector with mmproj-url. llama.cpp 1.1.0 follows the main branch; the
-# repo spec has no commit. whisper-cpp-download-ggml-model fetches
-# large-v3-turbo into the whisper state directory on service start.
+# repo spec has no commit. Speech to text is the Qwen3-ASR-1.7B preset on
+# this same router.
 #
 # Optional Hugging Face token (public repos download without one):
 #   services.aiStack.hfTokenKey = "huggingface/token";
@@ -25,9 +25,8 @@ let
 
   llamaPort = 8080;
   openWebuiPort = 8083;
-  whisperPort = 8084;
-  # Upstream SearXNG default. 8080-8084 are llama.cpp, DDNS, qBittorrent,
-  # Open WebUI, and whisper.cpp.
+  # Upstream SearXNG default. llama.cpp is 8080, DDNS is 8081, qBittorrent
+  # is 8082, and Open WebUI is 8083.
   searxPort = 8888;
   searxHost = "searxng.${baseDomain}";
 
@@ -51,13 +50,6 @@ let
     hash = "sha256-Zs9zXIYP2/r4vJQWoKokbRsLj3FfOKmdPn4LK8/Qaes=";
     stripRoot = false;
   };
-  # whisper-cpp links the system ggml. The vulkan override is what puts
-  # RADV behind whisper-server; the CPU package would not.
-  whisperPkg = pkgs.whisper-cpp.override { vulkanSupport = true; };
-  # whisper.cpp 1.9.5 ships this script. The Nix package wraps it with wget.
-  # It writes ggml-<name>.bin in the directory given as the second argument.
-  whisperModel = "/var/lib/whisper-cpp/ggml-large-v3-turbo.bin";
-
   # Router children inherit nothing we don't want them to share, so context
   # and modality flags are per section. Section names are the model ids.
   gpu = {
@@ -130,6 +122,19 @@ let
       batch-size = 512;
       ubatch-size = 512;
     };
+    # qwen3vl.context_length in Qwen3-ASR-1.7B-Q8_0.gguf is 65536.
+    # That file has no rope.scaling key. Head dim is 128, so q8_0 KV is
+    # valid with flash-attn (set in gpu above). jinja applies the GGUF chat
+    # template from llama.cpp v1.1.0, which includes PR 32571.
+    "Qwen3-ASR-1.7B" = gpu // {
+      hf-repo = "ggml-org/Qwen3-ASR-1.7B-GGUF";
+      hf-file = "Qwen3-ASR-1.7B-Q8_0.gguf";
+      mmproj-url = "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/main/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf";
+      jinja = true;
+      ctx-size = 65536;
+      cache-type-k = "q8_0";
+      cache-type-v = "q8_0";
+    };
   };
 
   logo = name: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${name}.png";
@@ -182,16 +187,6 @@ in
 
       hardware.graphics.enable = true;
 
-      users.users.whisper = {
-        isSystemUser = true;
-        group = "whisper";
-        extraGroups = [
-          "render"
-          "video"
-        ];
-      };
-      users.groups.whisper = { };
-
       services.llama-cpp = {
         enable = true;
         package = llamaPkg;
@@ -200,11 +195,13 @@ in
           host = "127.0.0.1";
           port = llamaPort;
           # Keep Inkling (chat, with its mmproj), Qwen3-Embedding-4B, and
-          # Kokoro loaded together. Clef is the fourth preset. Whisper is a
-          # separate process and is not one of these slots.
+          # Kokoro loaded together. Clef and Qwen3-ASR-1.7B are the other
+          # presets. A request for either one unloads the idle model with the
+          # oldest last_used. Speech to text waits for that load when
+          # Qwen3-ASR-1.7B is not already resident.
           #
-          # llama.cpp v1.1.0 (this flake's llama-cpp) does not refuse the
-          # fourth model. server_models_sched::tick calls pick_victim
+          # llama.cpp v1.1.0 (this flake's llama-cpp) does not refuse a
+          # preset past models-max. server_models_sched::tick calls pick_victim
           # (tools/server/server-models-sched.cpp) and unloads the idle model
           # with the oldest last_used, which is LRU. pick_victim skips a
           # model whose req_count is not 0, so an in-flight proxied request
@@ -242,56 +239,6 @@ in
         };
       };
 
-      systemd.services.whisper-cpp = {
-        description = "whisper.cpp speech-to-text server";
-        wantedBy = [ "multi-user.target" ];
-        after = [ "network-online.target" ];
-        wants = [ "network-online.target" ];
-        environment = {
-          XDG_CACHE_HOME = "/var/lib/whisper-cpp";
-          MESA_SHADER_CACHE_DIR = "/var/lib/whisper-cpp";
-        };
-        serviceConfig = {
-          # The packaged script skips the file when it is already present.
-          # It does not check a hash, and the URL is resolve/main.
-          ExecStartPre = [
-            "${pkgs.coreutils}/bin/mkdir -p /var/lib/whisper-cpp/public"
-            "${whisperPkg}/bin/whisper-cpp-download-ggml-model large-v3-turbo /var/lib/whisper-cpp"
-          ];
-          ExecStart = lib.concatStringsSep " " [
-            (lib.getExe' whisperPkg "whisper-server")
-            "--model"
-            whisperModel
-            "--host"
-            "127.0.0.1"
-            "--port"
-            (toString whisperPort)
-            # Browsers upload WebM. ffmpeg is on whisper-server's wrapper PATH.
-            "--convert"
-            "--language"
-            "auto"
-            "--flash-attn"
-            "--public"
-            "/var/lib/whisper-cpp/public"
-            # Open WebUI posts to {base}/audio/transcriptions.
-            "--inference-path"
-            "/v1/audio/transcriptions"
-          ];
-          Restart = "on-failure";
-          RestartSec = 5;
-          User = "whisper";
-          Group = "whisper";
-          StateDirectory = "whisper-cpp";
-          StateDirectoryMode = "0750";
-          WorkingDirectory = "/var/lib/whisper-cpp";
-          TimeoutStartSec = "infinity";
-          PrivateDevices = false;
-          MemoryDenyWriteExecute = false;
-          PrivateUsers = false;
-          NoNewPrivileges = true;
-        };
-      };
-
       services.open-webui = {
         enable = true;
         host = "127.0.0.1";
@@ -310,8 +257,8 @@ in
           # Nix stays the source of truth. These are ConfigVars, so a saved
           # database row would otherwise ignore later changes to this file.
           ENABLE_PERSISTENT_CONFIG = "False";
-          # Chat default. Clef, the embedding model, and Kokoro are also
-          # listed by the router; they are not chat models.
+          # Chat default. Clef, the embedding model, Kokoro, and Qwen3-ASR
+          # are also listed by the router. They are not chat models.
           DEFAULT_MODELS = "Inkling-2-Mini";
           # Document RAG uses the same router. Engine "openai" skips the
           # bundled sentence-transformers download.
@@ -320,10 +267,14 @@ in
           RAG_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llamaPort}/v1";
           RAG_OPENAI_API_KEY = "local";
           RAG_EMBEDDING_MODEL_AUTO_UPDATE = "False";
+          # Open WebUI 0.13.4 reads these names (backend/open_webui/config.py).
+          # The default request format is multipart. It posts to
+          # {base}/audio/transcriptions with a model field and a file field.
+          # The model value is the router preset name.
           AUDIO_STT_ENGINE = "openai";
-          AUDIO_STT_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString whisperPort}/v1";
+          AUDIO_STT_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llamaPort}/v1";
           AUDIO_STT_OPENAI_API_KEY = "local";
-          AUDIO_STT_MODEL = "whisper-large-v3-turbo";
+          AUDIO_STT_MODEL = "Qwen3-ASR-1.7B";
           AUDIO_TTS_ENGINE = "openai";
           AUDIO_TTS_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llamaPort}/v1";
           AUDIO_TTS_OPENAI_API_KEY = "local";
@@ -393,7 +344,6 @@ in
       systemd.services.open-webui = {
         after = [
           "llama-cpp.service"
-          "whisper-cpp.service"
           "searx.service"
         ];
         # pydub transcodes Kokoro's wav to mp3 and shells out to ffmpeg.
@@ -403,7 +353,6 @@ in
       services.nginx.virtualHosts = {
         "llama.${baseDomain}" = localProxy llamaPort;
         "openwebui.${baseDomain}" = localProxy openWebuiPort;
-        "whisper.${baseDomain}" = localProxy whisperPort;
         ${searxHost} = localProxy searxPort;
       };
 
@@ -429,11 +378,6 @@ in
               logo = logo "searxng";
               url = "https://${searxHost}";
             }
-            {
-              name = "Whisper";
-              icon = "fas fa-microphone";
-              url = "https://whisper.${baseDomain}";
-            }
           ];
         }
       ];
@@ -450,7 +394,7 @@ in
         '';
       };
       # DynamicUser can read the file through this group. llama.cpp reads
-      # HF_TOKEN. The whisper download script's wget path does not.
+      # HF_TOKEN. Every router model, including Qwen3-ASR-1.7B, uses that path.
       systemd.services.llama-cpp.serviceConfig = {
         EnvironmentFile = [ config.sops.templates."huggingface.env".path ];
         SupplementaryGroups = lib.mkForce [
