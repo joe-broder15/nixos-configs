@@ -21,6 +21,9 @@
     # Not followed to nixpkgs: unstable removed it on 2026-11-03. This pin
     # does not move on a normal flake update.
     nixpkgs-brave.url = "github:NixOS/nixpkgs/a322c65bf7233456788a9ebf03bc067db7dc090a";
+    # Newest OpenCode release. This nixpkgs pin has pkgs.opencode 2.4.1.
+    # sst/opencode is this repository. Its nixpkgs input stays independent.
+    opencode.url = "github:anomalyco/opencode/v2.4.3";
   };
 
   outputs =
@@ -29,6 +32,7 @@
       home-manager,
       sops-nix,
       grok-bot,
+      opencode,
       ...
     }:
     let
@@ -40,9 +44,19 @@
           inherit system;
           config.allowUnfree = true;
         }).brave;
+      # hashes.json at tag v2.4.3 does not match a rebuild of that tag
+      # against the nixpkgs revision in the opencode flake lock. This is
+      # still packages.x86_64-linux.default; only the fixed-output hash is
+      # the hash that rebuild produced.
+      opencodePkg = opencode.packages.${system}.default.override (old: {
+        node_modules = old.node_modules.override {
+          hash = "sha256-IQmeXlaBODwO8oIGeQuQYiSRRKqVwo2P8UpRsYfFhAg=";
+        };
+      });
       homeExtraSpecialArgs = {
         inherit brave;
         grokBot = grok-bot.packages.${system}.default;
+        opencode = opencodePkg;
       };
       # Built explicitly because homeConfigurations.zircon (below) needs a pkgs
       # argument directly; nixosSystem builds its own internally from `system`.
@@ -130,8 +144,18 @@
         assert cyclops.config.services.llama-cpp.settings.models-max == 3;
         assert cyclops.config.services.llama-cpp.settings.path != null;
         assert !(cyclops.config.services.llama-cpp.settings ? "api-key");
-        assert cyclops.config.services.llama-cpp.openFirewall;
-        assert nixpkgs.lib.elem 8080 cyclops.config.networking.firewall.allowedTCPPorts;
+        assert cyclops.config.services.llama-cpp.openFirewall == false;
+        assert cyclops.config.networking.nftables.enable == false;
+        assert cyclops.config.networking.firewall.backend == "iptables";
+        assert nixpkgs.lib.elem "lo" cyclops.config.networking.firewall.trustedInterfaces;
+        assert !(nixpkgs.lib.elem 8080 cyclops.config.networking.firewall.allowedTCPPorts);
+        assert nixpkgs.lib.hasInfix
+          "iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport 8080 -j nixos-fw-accept"
+          cyclops.config.networking.firewall.extraCommands;
+        assert
+          !(nixpkgs.lib.any (
+            line: nixpkgs.lib.hasInfix "ip6tables" line && nixpkgs.lib.hasInfix "8080" line
+          ) (nixpkgs.lib.splitString "\n" cyclops.config.networking.firewall.extraCommands));
         assert
           cyclops.config.services.nginx.virtualHosts."llama.local.clubtropicalexcellent.vip".locations."/".proxyPass
           == "http://127.0.0.1:8080";
@@ -169,6 +193,11 @@
         assert
           cyclops.config.services.searx.settings.valkey.url
           == "unix://${cyclops.config.services.redis.servers.searx.unixSocket}";
+        assert cyclops.config.services.open-webui.environment.AUDIO_STT_ENGINE == "openai";
+        assert
+          cyclops.config.services.open-webui.environment.AUDIO_STT_OPENAI_API_BASE_URL
+          == "http://127.0.0.1:8080/v1";
+        assert cyclops.config.services.open-webui.environment.AUDIO_STT_MODEL == "Qwen3-ASR-1.7B";
         assert cyclops.config.services.open-webui.environment.ENABLE_WEB_SEARCH == "True";
         assert cyclops.config.services.open-webui.environment.WEB_SEARCH_ENGINE == "searxng";
         assert
@@ -192,19 +221,19 @@
         assert proxmox.config.services.searx.enable == false;
         assert !(proxmox.config.services.nginx.virtualHosts ? "searxng.local.clubtropicalexcellent.vip");
         assert !(cyclops.config.systemd.services ? ai-models-fetch);
-        assert !(
-          nixpkgs.lib.any (rule: nixpkgs.lib.hasInfix "/var/lib/models" rule)
-            cyclops.config.systemd.tmpfiles.rules
-        );
+        assert !(cyclops.config.systemd.services ? whisper-cpp);
+        assert !(cyclops.config.users.users ? whisper);
+        assert !(cyclops.config.services.nginx.virtualHosts ? "whisper.local.clubtropicalexcellent.vip");
         assert
-          nixpkgs.lib.elem "LLAMA_CACHE=/var/cache/llama-cpp"
-            cyclops.config.systemd.services.llama-cpp.serviceConfig.Environment;
+          !(nixpkgs.lib.any (
+            rule: nixpkgs.lib.hasInfix "/var/lib/models" rule
+          ) cyclops.config.systemd.tmpfiles.rules);
         assert
-          nixpkgs.lib.hasInfix "whisper-cpp-download-ggml-model large-v3-turbo /var/lib/whisper-cpp"
-            (builtins.toJSON cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStartPre);
-        assert
-          nixpkgs.lib.hasInfix "/var/lib/whisper-cpp/ggml-large-v3-turbo.bin"
-            cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStart;
+          !(nixpkgs.lib.any (
+            group: nixpkgs.lib.any (item: item.name == "Whisper") (group.items or [ ])
+          ) cyclops.config.services.homer.settings.services);
+        assert nixpkgs.lib.elem "LLAMA_CACHE=/var/cache/llama-cpp"
+          cyclops.config.systemd.services.llama-cpp.serviceConfig.Environment;
         pkgs.runCommand "cyclops-ai-stack-check"
           {
             preset = cyclops.config.services.llama-cpp.settings.models-preset;
@@ -222,12 +251,29 @@
             grep -F 'hf-repo=ggml-org/Kokoro-82M-GGUF' "$preset"
             grep -F 'hf-file=Kokoro-82M-F32.gguf' "$preset"
             grep -F 'mmproj-url=https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/main/mmproj-Kokoro-82M-F16.gguf' "$preset"
+            grep -F 'hf-repo=ggml-org/Qwen3-ASR-1.7B-GGUF' "$preset"
+            grep -F 'hf-file=Qwen3-ASR-1.7B-Q8_0.gguf' "$preset"
+            grep -F 'mmproj-url=https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/main/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf' "$preset"
+            awk '
+              /^\[/ { section = $0 }
+              section == "[Qwen3-ASR-1.7B]" && $0 == "ctx-size=65536" { ctx = 1 }
+              section == "[Qwen3-ASR-1.7B]" && $0 == "cache-type-k=q8_0" { ck = 1 }
+              section == "[Qwen3-ASR-1.7B]" && $0 == "cache-type-v=q8_0" { cv = 1 }
+              section == "[Qwen3-ASR-1.7B]" && $0 == "flash-attn=on" { fa = 1 }
+              section == "[Qwen3-ASR-1.7B]" && $0 == "jinja=true" { jinja = 1 }
+              END {
+                if (!ctx || !ck || !cv || !fa || !jinja) {
+                  print "Qwen3-ASR-1.7B preset is missing ctx-size, q8_0 KV, flash-attn, or jinja" > "/dev/stderr"
+                  exit 1
+                }
+              }
+            ' "$preset"
             grep -F 'pooling=last' "$preset"
             grep -F 'embedding=true' "$preset"
             grep -F 'no-mmproj=true' "$preset"
             grep -F 'tts-voice=af_heart' "$preset"
-            test "$(grep -c -F 'cache-type-k=q8_0' "$preset")" = 2
-            test "$(grep -c -F 'cache-type-v=q8_0' "$preset")" = 2
+            test "$(grep -c -F 'cache-type-k=q8_0' "$preset")" = 3
+            test "$(grep -c -F 'cache-type-v=q8_0' "$preset")" = 3
             grep -F 'ctx-size=1048576' "$preset"
             grep -F 'ctx-size=262144' "$preset"
             grep -F 'ctx-size=40960' "$preset"

@@ -1,17 +1,19 @@
 {
   lib,
   pkgs,
+  opencode,
   ...
 }:
 
 {
-  # pkgs.opencode from this flake's nixpkgs pin. That package is 2.4.1, the
-  # newest opencode this pin has. The binary is opencode.
+  # anomalyco/opencode flake tag v2.4.3, packages.x86_64-linux.default.
+  # The derivation version is 2.4.3 plus that tag's short rev. The package
+  # installs bin/opencode and a bin/opencode2 symlink.
   # OpenCode 2 reads providers/package/settings from opencode.json and the
   # theme from cli.json. The v1 keys were provider, npm, options, and tui.json.
   programs.opencode = {
     enable = true;
-    package = pkgs.opencode;
+    package = opencode;
     settings = {
       model = "xai/grok-4.7";
       # OpenCode 2 keeps servers under mcp.servers. A local server is a stdio
@@ -26,8 +28,8 @@
       # Port 8080 is services.llama-cpp on cyclops. The model key is the router
       # preset section, which is the id GET /v1/models returns.
       # Left out: Qwen3-Embedding-4B (embeddings), Kokoro-82M (speech), Clef
-      # (decisions on /v1/systemone, not chat), and whisper.cpp (ASR on its
-      # own server, not a router preset).
+      # (decisions on /v1/systemone, not chat), and Qwen3-ASR-1.7B
+      # (speech to text).
       providers.llama-cpp = {
         name = "llama.cpp (cyclops)";
         # v2 package id for the npm package @ai-sdk/openai-compatible.
