@@ -209,6 +209,10 @@ let
       # GGUF inkling2_loop.context_length. rope.dimension_count is 0.
       # There are no YaRN keys. An explicit ctx-size is not reduced by --fit.
       ctx-size = 1048576;
+      # q8_0 V requires Flash Attention. flash-attn is already on.
+      # Head dim 128 divides the q8_0 block size of 32.
+      cache-type-k = "q8_0";
+      cache-type-v = "q8_0";
     };
     # Clef answers /v1/systemone. A clef child does not serve chat completions.
     # No KV cache: the whole prompt is one forward pass, so the batch and
@@ -232,6 +236,9 @@ let
       ctx-size = 40960;
       batch-size = 8192;
       ubatch-size = 8192;
+      # Same q8_0 KV cache as Inkling. Head dim 128 divides the block size.
+      cache-type-k = "q8_0";
+      cache-type-v = "q8_0";
     };
     # Voices ship inside the mmproj. Default voice is the model's own default.
     # GGUF kokoro.context_length. The position table has this many rows.

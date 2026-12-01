@@ -105,7 +105,7 @@ Whisper accepts `POST /v1/audio/transcriptions` as multipart form data with a `f
 
 Open WebUI 0.13.4 web search uses this pin's names: `ENABLE_WEB_SEARCH`, `WEB_SEARCH_ENGINE=searxng`, and `SEARXNG_QUERY_URL`. The query URL is `http://127.0.0.1:8888/search?q=<query>`. SearXNG answers `html` and `json`. The limiter uses a local Redis. `127.0.0.1` is on the limiter pass list so Open WebUI is not capped at 4 JSON requests per hour. Other clients keep the built-in limits. `SEARXNG_SECRET` is rendered from sops key `searxng/secret` in `secrets/common.yaml`.
 
-Each llama.cpp preset uses that model's GGUF context length. Inkling is 1048576. Clef has no KV cache, so `ctx-size`, `batch-size`, and `ubatch-size` are all 262144. Qwen3-Embedding-4B is 40960, and its ubatch stays 8192. Kokoro is 512, with the batch and the ubatch at 512. whisper.cpp does not take a context size: the GGML file fixes the audio context at 1500 and the text context at 448. The chat default in Open WebUI stays `Inkling-2-Mini`. Inkling and Clef each load the Q8_0 vision projector from their own repo. The embedding model stays text-only.
+Each llama.cpp preset uses that model's GGUF context length. Inkling is 1048576. Clef has no KV cache, so `ctx-size`, `batch-size`, and `ubatch-size` are all 262144. Qwen3-Embedding-4B is 40960, and its ubatch stays 8192. Inkling and Qwen3-Embedding-4B store K and V as q8_0. Kokoro is 512, with the batch and the ubatch at 512. whisper.cpp does not take a context size: the GGML file fixes the audio context at 1500 and the text context at 448. The chat default in Open WebUI stays `Inkling-2-Mini`. Inkling and Clef each load the Q8_0 vision projector from their own repo. The embedding model stays text-only.
 
 ### Weights
 

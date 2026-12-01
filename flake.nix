@@ -219,6 +219,8 @@
             grep -F 'embedding=true' "$preset"
             grep -F 'mmproj=/var/lib/models/kokoro/mmproj-Kokoro-82M-F16.gguf' "$preset"
             grep -F 'tts-voice=af_heart' "$preset"
+            test "$(grep -c -F 'cache-type-k=q8_0' "$preset")" = 2
+            test "$(grep -c -F 'cache-type-v=q8_0' "$preset")" = 2
             grep -F 'ctx-size=1048576' "$preset"
             grep -F 'ctx-size=262144' "$preset"
             grep -F 'ctx-size=40960' "$preset"
