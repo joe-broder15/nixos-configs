@@ -180,6 +180,14 @@ in
         "ttm.page_pool_size=${toString gpuPages}"
       ];
 
+      # The removed ai-models-fetch.service wrote every weight under
+      # /var/lib/models (modelsRoot and StateDirectory "models" on main).
+      # Type R removes that directory on systemd-tmpfiles --remove, which
+      # NixOS runs from systemd-tmpfiles-resetup during nixos-rebuild switch.
+      systemd.tmpfiles.rules = [
+        "R /var/lib/models - - - - -"
+      ];
+
       hardware.graphics.enable = true;
 
       users.users.whisper = {

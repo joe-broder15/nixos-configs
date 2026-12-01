@@ -189,6 +189,12 @@
         assert !(proxmox.config.services.nginx.virtualHosts ? "searxng.local.clubtropicalexcellent.vip");
         assert !(cyclops.config.systemd.services ? ai-models-fetch);
         assert
+          nixpkgs.lib.elem "R /var/lib/models - - - - -" cyclops.config.systemd.tmpfiles.rules;
+        assert !(
+          nixpkgs.lib.any (nixpkgs.lib.hasInfix "/var/cache/llama-cpp")
+            cyclops.config.systemd.tmpfiles.rules
+        );
+        assert
           nixpkgs.lib.elem "LLAMA_CACHE=/var/cache/llama-cpp"
             cyclops.config.systemd.services.llama-cpp.serviceConfig.Environment;
         assert
