@@ -276,6 +276,16 @@
           }
           ''
             set -euo pipefail
+            awk '
+              /^\[/ { section = $0 }
+              section == "[*]" && $0 == "dedup-cache-models=true" { dedup = 1 }
+              END {
+                if (!dedup) {
+                  print "global preset is missing dedup-cache-models=true" > "/dev/stderr"
+                  exit 1
+                }
+              }
+            ' "$preset"
             grep -F 'hf-repo=ggml-org/Inkling-2-Mini-GGUF' "$preset"
             grep -F 'hf-file=Inkling-2-Mini-IQ4_NL.gguf' "$preset"
             grep -F 'mmproj-url=https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/main/mmproj-Inkling-2-Mini-Q8_0.gguf' "$preset"
