@@ -17,7 +17,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │       └── flake-check.yml                # Runs `nix flake check` on pull requests and pushes to main.
 ├── .sops.yaml                             # SOPS creation rules and public Age recipients for encrypted files under secrets/.
 ├── README.md                              # Short repo overview, rebuild commands, and new-host bootstrap (flakes, unfree, Age keys).
-├── flake.nix                              # Defines NixOS/Home Manager outputs and imports sops-nix; grok-bot is an input, Brave comes from a pinned nixpkgs, and OpenCode comes from the anomalyco/opencode flake at v2.4.3; mkHost takes a software module and a hardware file as separate arguments.
+├── flake.nix                              # Defines NixOS/Home Manager outputs and imports sops-nix; grok-bot is an input and Brave comes from a pinned nixpkgs; mkHost takes a software module and a hardware file as separate arguments.
 ├── flake.lock                             # Pinned input versions for the flake.
 ├── configurations/
 │   ├── common/
@@ -54,7 +54,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   ├── alias.nix                          # Shell aliases (ll, gs, help, host-age-pubkey, user-age-pubkey, update-sops-keys, hmr, hmp, home, syno, jfu, wg-start, wg-stop, zls, za, zd, zka) imported by zircon.nix.
 │   ├── gtk.nix                            # GTK theme (Dracula, via pkgs.dracula-theme, incl. gtk4), icon theme (vanilla Papirus-Dark), cursor theme (Dracula-cursors, bundled in pkgs.dracula-theme), and system font (FiraCode Nerd Font 11) config, imported by zircon.nix.
 │   ├── latex.nix                          # LuaLaTeX via texliveSmall plus lualatex-math, enumitem, titlesec, chktex, and latexindent for zircon; sets programs.vscode latexPreview.latexFontDir to that environment's texmf font tree and pins latex.linter.path/latex.formatter.path at the same env's binaries; imported by zircon.nix.
-│   ├── opencode.nix                       # OpenCode config (programs.opencode, anomalyco/opencode flake v2.4.3): default model xai/grok-4.7 in opencode.json, llama.cpp provider llama-cpp (package aisdk:@ai-sdk/openai-compatible, http://cyclops.local:8080/v1, model Inkling-2-Mini), Dracula theme in cli.json, and a local stdio mcp-nixos server (pkgs.mcp-nixos store path) under settings.mcp.servers; imported by zircon.nix.
+│   ├── opencode.nix                       # OpenCode config (programs.opencode, pkgs.opencode 2.4.1 from this nixpkgs pin): default model xai/grok-4.7 in opencode.json, llama.cpp provider llama-cpp (package aisdk:@ai-sdk/openai-compatible, http://cyclops.local:8080/v1, model Inkling-2-Mini), Dracula theme in cli.json, and a local stdio mcp-nixos server (pkgs.mcp-nixos store path) under settings.mcp.servers; imported by zircon.nix.
 │   ├── shell.nix                          # Shared zsh/bash/starship configuration imported by zircon.nix.
 │   ├── terminator.nix                     # Terminator terminal config (GohuFont 11 Nerd Font Mono, ibeam cursor, theme colors), imported by zircon.nix.
 │   ├── tmux.nix                           # Oh my tmux! (gpakosz/.tmux) for zircon: ~/.tmux.conf symlinks to a pinned fetchFromGitHub store path; ~/.tmux.conf.local is a Home Manager file derived from that sample with mouse mode on, and a rebuild overwrites it. Installs tmux plus perl, gawk, gnused, and gnugrep because the config's shell half requires them. Imported by zircon.nix.

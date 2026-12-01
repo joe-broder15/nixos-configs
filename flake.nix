@@ -21,9 +21,6 @@
     # Not followed to nixpkgs: unstable removed it on 2026-11-03. This pin
     # does not move on a normal flake update.
     nixpkgs-brave.url = "github:NixOS/nixpkgs/a322c65bf7233456788a9ebf03bc067db7dc090a";
-    # Newest OpenCode release. This nixpkgs pin has pkgs.opencode 2.4.1.
-    # sst/opencode is this repository. Its nixpkgs input stays independent.
-    opencode.url = "github:anomalyco/opencode/v2.4.3";
   };
 
   outputs =
@@ -32,7 +29,6 @@
       home-manager,
       sops-nix,
       grok-bot,
-      opencode,
       ...
     }:
     let
@@ -44,19 +40,9 @@
           inherit system;
           config.allowUnfree = true;
         }).brave;
-      # hashes.json at tag v2.4.3 does not match a rebuild of that tag
-      # against the nixpkgs revision in the opencode flake lock. This is
-      # still packages.x86_64-linux.default; only the fixed-output hash is
-      # the hash that rebuild produced.
-      opencodePkg = opencode.packages.${system}.default.override (old: {
-        node_modules = old.node_modules.override {
-          hash = "sha256-IQmeXlaBODwO8oIGeQuQYiSRRKqVwo2P8UpRsYfFhAg=";
-        };
-      });
       homeExtraSpecialArgs = {
         inherit brave;
         grokBot = grok-bot.packages.${system}.default;
-        opencode = opencodePkg;
       };
       # Built explicitly because homeConfigurations.zircon (below) needs a pkgs
       # argument directly; nixosSystem builds its own internally from `system`.

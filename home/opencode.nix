@@ -1,19 +1,15 @@
 {
   lib,
   pkgs,
-  opencode,
   ...
 }:
 
 {
-  # anomalyco/opencode flake tag v2.4.3, packages.x86_64-linux.default.
-  # The derivation version is 2.4.3 plus that tag's short rev. The package
-  # installs bin/opencode and a bin/opencode2 symlink.
+  # programs.opencode uses pkgs.opencode from this flake's nixpkgs pin (2.4.1).
   # OpenCode 2 reads providers/package/settings from opencode.json and the
   # theme from cli.json. The v1 keys were provider, npm, options, and tui.json.
   programs.opencode = {
     enable = true;
-    package = opencode;
     settings = {
       model = "xai/grok-4.7";
       # OpenCode 2 keeps servers under mcp.servers. A local server is a stdio
