@@ -5,9 +5,8 @@
 }:
 
 {
-  # pkgs.opencode on this flake's nixpkgs pin is OpenCode 2 (anomalyco/opencode).
-  # The binary is opencode. nixpkgs has no opencode2 attribute. Early v2 Nix
-  # builds installed that name; upstream moved the program back to opencode.
+  # pkgs.opencode from this flake's nixpkgs pin. That package is 2.4.1, the
+  # newest opencode this pin has. The binary is opencode.
   # OpenCode 2 reads providers/package/settings from opencode.json and the
   # theme from cli.json. The v1 keys were provider, npm, options, and tui.json.
   programs.opencode = {
