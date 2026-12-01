@@ -131,7 +131,6 @@
         assert cyclops.config.services.llama-cpp.settings.path != null;
         assert cyclops.config.services.llama-cpp.openFirewall == false;
         assert !(nixpkgs.lib.elem 8080 cyclops.config.networking.firewall.allowedTCPPorts);
-        assert !(nixpkgs.lib.elem 8084 cyclops.config.networking.firewall.allowedTCPPorts);
         assert !(nixpkgs.lib.elem 8888 cyclops.config.networking.firewall.allowedTCPPorts);
         assert cyclops.config.services.searx.enable;
         assert cyclops.config.services.searx.package.pname == "searxng";
@@ -165,6 +164,11 @@
         assert
           cyclops.config.services.searx.settings.valkey.url
           == "unix://${cyclops.config.services.redis.servers.searx.unixSocket}";
+        assert cyclops.config.services.open-webui.environment.AUDIO_STT_ENGINE == "openai";
+        assert
+          cyclops.config.services.open-webui.environment.AUDIO_STT_OPENAI_API_BASE_URL
+          == "http://127.0.0.1:8080/v1";
+        assert cyclops.config.services.open-webui.environment.AUDIO_STT_MODEL == "Qwen3-ASR-1.7B";
         assert cyclops.config.services.open-webui.environment.ENABLE_WEB_SEARCH == "True";
         assert cyclops.config.services.open-webui.environment.WEB_SEARCH_ENGINE == "searxng";
         assert
@@ -188,15 +192,15 @@
         assert proxmox.config.services.searx.enable == false;
         assert !(proxmox.config.services.nginx.virtualHosts ? "searxng.local.clubtropicalexcellent.vip");
         assert !(cyclops.config.systemd.services ? ai-models-fetch);
+        assert !(cyclops.config.systemd.services ? whisper-cpp);
+        assert !(cyclops.config.users.users ? whisper);
+        assert !(cyclops.config.services.nginx.virtualHosts ? "whisper.local.clubtropicalexcellent.vip");
         assert
-          nixpkgs.lib.elem "LLAMA_CACHE=/var/cache/llama-cpp"
-            cyclops.config.systemd.services.llama-cpp.serviceConfig.Environment;
-        assert
-          nixpkgs.lib.hasInfix "whisper-cpp-download-ggml-model large-v3-turbo /var/lib/whisper-cpp"
-            (builtins.toJSON cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStartPre);
-        assert
-          nixpkgs.lib.hasInfix "/var/lib/whisper-cpp/ggml-large-v3-turbo.bin"
-            cyclops.config.systemd.services.whisper-cpp.serviceConfig.ExecStart;
+          !(nixpkgs.lib.any (
+            group: nixpkgs.lib.any (item: item.name == "Whisper") (group.items or [ ])
+          ) cyclops.config.services.homer.settings.services);
+        assert nixpkgs.lib.elem "LLAMA_CACHE=/var/cache/llama-cpp"
+          cyclops.config.systemd.services.llama-cpp.serviceConfig.Environment;
         pkgs.runCommand "cyclops-ai-stack-check"
           {
             preset = cyclops.config.services.llama-cpp.settings.models-preset;
@@ -214,6 +218,23 @@
             grep -F 'hf-repo=ggml-org/Kokoro-82M-GGUF' "$preset"
             grep -F 'hf-file=Kokoro-82M-F32.gguf' "$preset"
             grep -F 'mmproj-url=https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/main/mmproj-Kokoro-82M-F16.gguf' "$preset"
+            grep -F 'hf-repo=ggml-org/Qwen3-ASR-1.7B-GGUF' "$preset"
+            grep -F 'hf-file=Qwen3-ASR-1.7B-Q8_0.gguf' "$preset"
+            grep -F 'mmproj-url=https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/main/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf' "$preset"
+            awk '
+              /^\[/ { section = $0 }
+              section == "[Qwen3-ASR-1.7B]" && $0 == "ctx-size=65536" { ctx = 1 }
+              section == "[Qwen3-ASR-1.7B]" && $0 == "cache-type-k=q8_0" { ck = 1 }
+              section == "[Qwen3-ASR-1.7B]" && $0 == "cache-type-v=q8_0" { cv = 1 }
+              section == "[Qwen3-ASR-1.7B]" && $0 == "flash-attn=on" { fa = 1 }
+              section == "[Qwen3-ASR-1.7B]" && $0 == "jinja=true" { jinja = 1 }
+              END {
+                if (!ctx || !ck || !cv || !fa || !jinja) {
+                  print "Qwen3-ASR-1.7B preset is missing ctx-size, q8_0 KV, flash-attn, or jinja" > "/dev/stderr"
+                  exit 1
+                }
+              }
+            ' "$preset"
             grep -F 'pooling=last' "$preset"
             grep -F 'embedding=true' "$preset"
             grep -F 'no-mmproj=true' "$preset"
