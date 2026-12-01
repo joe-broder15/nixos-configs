@@ -109,7 +109,7 @@ Clef reads the whole prompt in one batch, so `ubatch-size` and `ctx-size` are bo
 
 ### Weights
 
-`ai-models-fetch.service` downloads to `/var/lib/models` on first boot and skips a file whose size and sha256 stamp already match. The sha256 is the file's Hugging Face Git LFS oid. The bytes are not in the Nix store. About 41.3 GiB of files (44317681515 bytes), plus a small hub metadata directory:
+llama-server downloads each router model on first use. The preset sets `hf-repo` and `hf-file`. Each projector is an `mmproj-url`. The NixOS module sets `LLAMA_CACHE=/var/cache/llama-cpp`. llama.cpp 1.1.0 follows the repository `main` branch. `--hf-repo` accepts `<user>/<model>[:quant]`. The text after `:` is a quant name, not a git commit. The cache checks the HTTP ETag. It does not check a sha256. whisper.cpp uses the packaged `whisper-cpp-download-ggml-model large-v3-turbo` script and stores `ggml-large-v3-turbo.bin` in `/var/lib/whisper-cpp`. That script also follows `resolve/main` and skips a file that is already present. It does not check a hash. The bytes are not in the Nix store. About 41.3 GiB of files (44317681515 bytes):
 
 | Role | Repo | File | Bytes |
 | --- | --- | --- | --- |
@@ -131,7 +131,7 @@ Kokoro's llama.cpp conversion is published as F32 plus an F16 mmproj. The voices
 ### Manual steps
 
 1. In the MS-S1 MAX BIOS, set the UMA framebuffer to the minimum, 512 MB. Do not carve out a multi-gigabyte framebuffer. A BIOS carveout is hidden from the CPU even when no model is loaded. The kernel parameters above are the GPU budget.
-2. Leave at least 50 GiB free on `/` for `/var/lib/models`.
-3. The listed repos are public, so no token is required. To send one anyway (higher Hugging Face rate limits, or a later gated file), add `huggingface/token` to `secrets/common.yaml` with `sops` and set `services.aiStack.hfTokenKey = "huggingface/token";` in the cyclops config. This repo does not contain that key.
-4. After the first `nixos-rebuild switch`, `systemctl status ai-models-fetch` is the download. llama.cpp and whisper start after it exits 0. A hash or size mismatch deletes that file's stamp and fails the unit; the unit retries. `rm -rf /var/lib/models/<id>` forces one model to download again.
+2. Leave at least 50 GiB free on `/`. llama.cpp writes its cache under `/var/cache/llama-cpp`. Whisper writes its model under `/var/lib/whisper-cpp`.
+3. The listed repos are public, so no token is required. To send one anyway (higher Hugging Face rate limits, or a later gated file), add `huggingface/token` to `secrets/common.yaml` with `sops` and set `services.aiStack.hfTokenKey = "huggingface/token";` in the cyclops config. This repo does not contain that key. llama-server reads `HF_TOKEN`. The whisper download script on this NixOS package uses wget and does not send that token.
+4. The first request for a llama.cpp model waits while that model downloads. Whisper downloads when `whisper-cpp.service` starts. Delete `/var/cache/llama-cpp` to fetch the router models again. Delete `/var/lib/whisper-cpp/ggml-large-v3-turbo.bin` to fetch the whisper model again.
 5. `searxng/secret` is already in `secrets/common.yaml`. To rotate it, run `openssl rand -hex 32`, set that hex value with `sops secrets/common.yaml`, and switch again.

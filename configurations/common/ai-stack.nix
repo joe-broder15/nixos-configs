@@ -2,9 +2,12 @@
 # cyclops only: the Proxmox homelab shares server.nix, proxy.nix,
 # and homer.nix, so the vhosts and dashboard links live here.
 #
-# Weights stay out of the Nix store. ai-models-fetch.service downloads them
-# to /var/lib/models and skips a file whose size and sha256 stamp already
-# match. Every sha256 is the Hugging Face Git LFS oid of that exact file.
+# Weights stay out of the Nix store. llama-server downloads each router
+# model from Hugging Face into LLAMA_CACHE (the NixOS module sets that to
+# /var/cache/llama-cpp). The preset names the file with hf-file and the
+# projector with mmproj-url. llama.cpp 1.1.0 follows the main branch; the
+# repo spec has no commit. whisper-cpp-download-ggml-model fetches
+# large-v3-turbo into the whisper state directory on service start.
 #
 # Optional Hugging Face token (public repos download without one):
 #   services.aiStack.hfTokenKey = "huggingface/token";
@@ -27,8 +30,6 @@ let
   # Open WebUI, and whisper.cpp.
   searxPort = 8888;
   searxHost = "searxng.${baseDomain}";
-
-  modelsRoot = "/var/lib/models";
 
   # 105 GiB in 4 KiB pages. Caps how much system RAM the iGPU may map, so the
   # CPU keeps the other 23 GiB of this 128 GiB box. The cap is not a
@@ -53,142 +54,9 @@ let
   # whisper-cpp links the system ggml. The vulkan override is what puts
   # RADV behind whisper-server; the CPU package would not.
   whisperPkg = pkgs.whisper-cpp.override { vulkanSupport = true; };
-  hfPkg = pkgs.python3.withPackages (ps: [ ps.huggingface-hub ]);
-
-  # Destinations are <modelsRoot>/<id>/<file>. Kokoro's two files share an id.
-  models = [
-    {
-      # https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF
-      # Source checkpoint: thinkingmachines/Inkling-2-Mini.
-      # The Q8_0 projector is the next entry.
-      id = "inkling";
-      repo = "ggml-org/Inkling-2-Mini-GGUF";
-      file = "Inkling-2-Mini-IQ4_NL.gguf";
-      size = 17627940768;
-      sha256 = "cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4";
-    }
-    {
-      # Q8_0 vision encoder from the same repo. BF16 (mmproj-Inkling-2-Mini-BF16.gguf)
-      # is also published; this stack uses the smaller Q8_0 projector.
-      id = "inkling";
-      repo = "ggml-org/Inkling-2-Mini-GGUF";
-      file = "mmproj-Inkling-2-Mini-Q8_0.gguf";
-      size = 345910944;
-      sha256 = "233287272ec5ac39b4168677aba54a4c024f202410f5629fac1830e1059f8abb";
-    }
-    {
-      # https://huggingface.co/ggml-org/Clef-GGUF
-      # Source checkpoint: Cloudflare/clef. Decision model, not a chat model.
-      id = "clef";
-      repo = "ggml-org/Clef-GGUF";
-      file = "Clef-Q4_K_M.gguf";
-      size = 19540136096;
-      sha256 = "06a819954debafc9664ac6bf3898818185d21d7efe36d0f01009d9958bf6e1fd";
-    }
-    {
-      # Q8_0 vision projector from the same repo. BF16 (mmproj-Clef-BF16.gguf)
-      # is also published; this stack uses the smaller Q8_0 projector.
-      id = "clef";
-      repo = "ggml-org/Clef-GGUF";
-      file = "mmproj-Clef-Q8_0.gguf";
-      size = 629247456;
-      sha256 = "744ad2db24c336fc9120dd5ba06344c0601b9efd365fe96be01ce5c4e6ab64cf";
-    }
-    {
-      # https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF
-      id = "qwen3-embedding-4b";
-      repo = "Qwen/Qwen3-Embedding-4B-GGUF";
-      file = "Qwen3-Embedding-4B-Q8_0.gguf";
-      size = 4279660224;
-      sha256 = "b60ae5ce2dd6a0b77f82cadf21def1f310a3e10cde380ad0081b07a9d416949d";
-    }
-    {
-      # https://huggingface.co/ggerganov/whisper.cpp
-      # GGML conversion of OpenAI whisper large-v3-turbo.
-      id = "whisper";
-      repo = "ggerganov/whisper.cpp";
-      file = "ggml-large-v3-turbo.bin";
-      size = 1624555275;
-      sha256 = "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69";
-    }
-    {
-      # https://huggingface.co/ggml-org/Kokoro-82M-GGUF
-      # Source checkpoint: hexgrad/Kokoro-82M. Voices are in the mmproj.
-      # The published llama.cpp conversion is F32, not a smaller quant.
-      id = "kokoro";
-      repo = "ggml-org/Kokoro-82M-GGUF";
-      file = "Kokoro-82M-F32.gguf";
-      size = 61774240;
-      sha256 = "be19298184f1a2577eb20e4689f1e2b315cbf474c39e113f192991fef3c85c6e";
-    }
-    {
-      id = "kokoro";
-      repo = "ggml-org/Kokoro-82M-GGUF";
-      file = "mmproj-Kokoro-82M-F16.gguf";
-      size = 208456512;
-      sha256 = "071d20f53b7c5d64b08a24bff5dfb77c2ea0df843a7c6c2356998a735ec6929d";
-    }
-  ];
-
-  destOf = m: "${modelsRoot}/${m.id}/${m.file}";
-  model =
-    id: file:
-    lib.findFirst (m: m.id == id && m.file == file) (throw "ai-stack: missing ${id} ${file}") models;
-
-  fetchScript = pkgs.writeShellScript "ai-models-fetch" ''
-    set -euo pipefail
-    export HOME=${modelsRoot}
-    export HF_HOME=${modelsRoot}/hf-home
-    export HF_HUB_DISABLE_TELEMETRY=1
-    umask 0027
-
-    download() {
-      local repo="$1"
-      local file="$2"
-      local dest="$3"
-      local size="$4"
-      local sha="$5"
-      local dir stamp actual
-      dir="$(dirname "$dest")"
-      stamp="''${dest}.sha256"
-      mkdir -p "$dir"
-      if [[ -f "$stamp" && "$(cat "$stamp")" == "$sha" && -f "$dest" && "$(stat -c %s "$dest")" == "$size" ]]; then
-        echo "present $dest"
-        return 0
-      fi
-      rm -f "$dest" "$stamp"
-      echo "fetch $repo/$file"
-      ${hfPkg}/bin/hf download "$repo" "$file" --local-dir "$dir"
-      if [[ ! -f "$dir/$file" ]]; then
-        echo "hf download did not write $dir/$file" >&2
-        exit 1
-      fi
-      actual="$(stat -c %s "$dir/$file")"
-      if [[ "$actual" != "$size" ]]; then
-        echo "size mismatch for $file: got $actual want $size" >&2
-        exit 1
-      fi
-      actual="$(sha256sum "$dir/$file" | cut -d ' ' -f 1)"
-      if [[ "$actual" != "$sha" ]]; then
-        echo "sha256 mismatch for $file: got $actual want $sha" >&2
-        exit 1
-      fi
-      printf '%s\n' "$sha" > "$stamp"
-      chmod -R u+rwX,g+rX,o-rwx "$dir"
-    }
-
-    ${lib.concatMapStringsSep "\n" (m: ''
-      download ${
-        lib.escapeShellArgs [
-          m.repo
-          m.file
-          (destOf m)
-          (toString m.size)
-          m.sha256
-        ]
-      }
-    '') models}
-  '';
+  # whisper.cpp 1.9.5 ships this script. The Nix package wraps it with wget.
+  # It writes ggml-<name>.bin in the directory given as the second argument.
+  whisperModel = "/var/lib/whisper-cpp/ggml-large-v3-turbo.bin";
 
   # Router children inherit nothing we don't want them to share, so context
   # and modality flags are per section. Section names are the model ids.
@@ -201,9 +69,14 @@ let
   };
 
   modelsPreset = (pkgs.formats.ini { }).generate "llama-cpp-models-preset.ini" {
+    # hf-file selects the weight name. The colon tag on hf-repo is a quant
+    # name, not a git commit, so these lines follow the repo's main branch.
+    # mmproj-url names the Q8_0 projector. Auto-download would pick the
+    # closest quant instead, and this repo also publishes a BF16 projector.
     "Inkling-2-Mini" = gpu // {
-      model = destOf (model "inkling" "Inkling-2-Mini-IQ4_NL.gguf");
-      mmproj = destOf (model "inkling" "mmproj-Inkling-2-Mini-Q8_0.gguf");
+      hf-repo = "ggml-org/Inkling-2-Mini-GGUF";
+      hf-file = "Inkling-2-Mini-IQ4_NL.gguf";
+      mmproj-url = "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/main/mmproj-Inkling-2-Mini-Q8_0.gguf";
       # Chat template. The Q8_0 projector is what accepts images.
       jinja = true;
       # Pinned so --fit cannot grow toward the model's full context.
@@ -213,15 +86,17 @@ let
     # The whole prompt is one batch, so it has to fit in ubatch-size.
     # The projector is what accepts images on that endpoint.
     Clef = gpu // {
-      model = destOf (model "clef" "Clef-Q4_K_M.gguf");
-      mmproj = destOf (model "clef" "mmproj-Clef-Q8_0.gguf");
+      hf-repo = "ggml-org/Clef-GGUF";
+      hf-file = "Clef-Q4_K_M.gguf";
+      mmproj-url = "https://huggingface.co/ggml-org/Clef-GGUF/resolve/main/mmproj-Clef-Q8_0.gguf";
       ctx-size = 8192;
       batch-size = 8192;
       ubatch-size = 8192;
     };
     # Qwen's llama.cpp example: --embedding --pooling last -ub 8192.
     "Qwen3-Embedding-4B" = gpu // {
-      model = destOf (model "qwen3-embedding-4b" "Qwen3-Embedding-4B-Q8_0.gguf");
+      hf-repo = "Qwen/Qwen3-Embedding-4B-GGUF";
+      hf-file = "Qwen3-Embedding-4B-Q8_0.gguf";
       embedding = true;
       pooling = "last";
       no-mmproj = true;
@@ -231,8 +106,9 @@ let
     };
     # Voices ship inside the mmproj. Default voice is the model's own default.
     "Kokoro-82M" = {
-      model = destOf (model "kokoro" "Kokoro-82M-F32.gguf");
-      mmproj = destOf (model "kokoro" "mmproj-Kokoro-82M-F16.gguf");
+      hf-repo = "ggml-org/Kokoro-82M-GGUF";
+      hf-file = "Kokoro-82M-F32.gguf";
+      mmproj-url = "https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/main/mmproj-Kokoro-82M-F16.gguf";
       tts-voice = "af_heart";
       n-gpu-layers = 99;
       fit = "off";
@@ -291,51 +167,15 @@ in
 
       hardware.graphics.enable = true;
 
-      users.users.models = {
-        isSystemUser = true;
-        group = "models";
-        home = modelsRoot;
-      };
-      users.groups.models = { };
-
       users.users.whisper = {
         isSystemUser = true;
         group = "whisper";
         extraGroups = [
           "render"
           "video"
-          "models"
         ];
       };
       users.groups.whisper = { };
-
-      environment.etc."ai-stack/fetch-models".source = fetchScript;
-
-      systemd.services.ai-models-fetch = {
-        description = "Download local model weights into /var/lib/models";
-        wantedBy = [ "multi-user.target" ];
-        after = [ "network-online.target" ];
-        wants = [ "network-online.target" ];
-        unitConfig = {
-          StartLimitIntervalSec = 86400;
-          StartLimitBurst = 30;
-        };
-        path = [ pkgs.coreutils ];
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-          ExecStart = fetchScript;
-          User = "models";
-          Group = "models";
-          UMask = "0027";
-          StateDirectory = "models";
-          StateDirectoryMode = "0750";
-          WorkingDirectory = modelsRoot;
-          TimeoutStartSec = "infinity";
-          Restart = "on-failure";
-          RestartSec = 30;
-        };
-      };
 
       services.llama-cpp = {
         enable = true;
@@ -363,8 +203,11 @@ in
       };
 
       systemd.services.llama-cpp = {
-        after = [ "ai-models-fetch.service" ];
-        requires = [ "ai-models-fetch.service" ];
+        # The router downloads a model on first use. Wait until the network
+        # can resolve Hugging Face. The NixOS module already sets
+        # LLAMA_CACHE=/var/cache/llama-cpp and CacheDirectory=llama-cpp.
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
         environment = {
           # Wiki workaround for the Mesa shader cache under DynamicUser.
           XDG_CACHE_HOME = "/var/cache/llama-cpp";
@@ -372,12 +215,11 @@ in
         };
         serviceConfig = {
           RestartSec = lib.mkForce 15;
+          TimeoutStartSec = "infinity";
           SupplementaryGroups = [
             "render"
             "video"
-            "models"
           ];
-          BindReadOnlyPaths = [ modelsRoot ];
           # The module denies W^X and remaps users. RADV needs both to compile
           # shaders and open /dev/dri.
           MemoryDenyWriteExecute = lib.mkForce false;
@@ -388,18 +230,23 @@ in
       systemd.services.whisper-cpp = {
         description = "whisper.cpp speech-to-text server";
         wantedBy = [ "multi-user.target" ];
-        after = [ "ai-models-fetch.service" ];
-        requires = [ "ai-models-fetch.service" ];
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
         environment = {
           XDG_CACHE_HOME = "/var/lib/whisper-cpp";
           MESA_SHADER_CACHE_DIR = "/var/lib/whisper-cpp";
         };
         serviceConfig = {
-          ExecStartPre = "${pkgs.coreutils}/bin/mkdir -p /var/lib/whisper-cpp/public";
+          # The packaged script skips the file when it is already present.
+          # It does not check a hash, and the URL is resolve/main.
+          ExecStartPre = [
+            "${pkgs.coreutils}/bin/mkdir -p /var/lib/whisper-cpp/public"
+            "${whisperPkg}/bin/whisper-cpp-download-ggml-model large-v3-turbo /var/lib/whisper-cpp"
+          ];
           ExecStart = lib.concatStringsSep " " [
             (lib.getExe' whisperPkg "whisper-server")
             "--model"
-            (destOf (model "whisper" "ggml-large-v3-turbo.bin"))
+            whisperModel
             "--host"
             "127.0.0.1"
             "--port"
@@ -422,7 +269,7 @@ in
           StateDirectory = "whisper-cpp";
           StateDirectoryMode = "0750";
           WorkingDirectory = "/var/lib/whisper-cpp";
-          BindReadOnlyPaths = [ modelsRoot ];
+          TimeoutStartSec = "infinity";
           PrivateDevices = false;
           MemoryDenyWriteExecute = false;
           PrivateUsers = false;
@@ -578,16 +425,25 @@ in
     }
     (lib.mkIf (cfg.hfTokenKey != null) {
       sops.secrets.${cfg.hfTokenKey} = { };
+      users.groups.llama-hf = { };
       sops.templates."huggingface.env" = {
-        owner = "models";
+        group = "llama-hf";
+        mode = "0440";
         content = ''
           HF_TOKEN=${config.sops.placeholder.${cfg.hfTokenKey}}
           HUGGING_FACE_HUB_TOKEN=${config.sops.placeholder.${cfg.hfTokenKey}}
         '';
       };
-      systemd.services.ai-models-fetch.serviceConfig.EnvironmentFile = [
-        config.sops.templates."huggingface.env".path
-      ];
+      # DynamicUser can read the file through this group. llama.cpp reads
+      # HF_TOKEN. The whisper download script's wget path does not.
+      systemd.services.llama-cpp.serviceConfig = {
+        EnvironmentFile = [ config.sops.templates."huggingface.env".path ];
+        SupplementaryGroups = lib.mkForce [
+          "render"
+          "video"
+          "llama-hf"
+        ];
+      };
     })
   ];
 }
