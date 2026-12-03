@@ -60,31 +60,35 @@ let
   # only. The qwen3tts loader does not fill gen_voices, so a CustomVoice
   # GGUF does not make the voice field select a speaker.
   #
-  # The speaker encoder (PROJECTOR_TYPE_QWEN3TTS_SPKENC) wants 24 kHz.
-  # PCM16 at that rate for the whole clip does not fit under the limit.
-  # Voice energy for the first two phrases ends at 1.26 s and the next
-  # phrase starts at 1.82 s. 1.50 s is inside that silence. The transcript
-  # is only those words: ICL continues from the reference codes, and a
-  # transcript of audio that was cut off is wrong.
+  # handle_tts_impl base64-decodes speaker_ref_b64 and passes the bytes to
+  # mtmd_helper_bitmap_init_from_buf. is_audio_file accepts WAV, MP3, and
+  # FLAC. decode_audio_from_buf is miniaudio (WAV, MP3, and FLAC compiled
+  # in; Opus is not). It resamples to the speaker encoder rate, 24 kHz.
+  # PCM16 of the whole clip does not fit. FLAC of it does not either.
+  # 64 kbps mono MP3 at 24 kHz does, so the full 8.08 s clip and its full
+  # transcript stay. No ID3 or Xing tag, so the file starts with the MPEG
+  # sync word that is_audio_file checks.
   qwen3TtsCloneWav = pkgs.fetchurl {
     url = "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-Repo/clone.wav";
     hash = "sha256-SA9V9Bxxw9ecKprMSPC/s8WkYiLm6evz4oiOk1Aaa1w=";
   };
-  qwen3TtsSpeakerText = "Okay. Yeah.";
-  qwen3TtsSpeakerWav =
-    pkgs.runCommand "qwen3-tts-speaker.wav"
+  qwen3TtsSpeakerText = "Okay. Yeah. I resent you. I love you. I respect you. But you know what? You blew it! And thanks to you.";
+  qwen3TtsSpeakerMp3 =
+    pkgs.runCommand "qwen3-tts-speaker.mp3"
       {
         nativeBuildInputs = [ pkgs.ffmpeg-headless ];
       }
       ''
         ffmpeg -nostdin -hide_banner -loglevel error -y \
-          -i ${qwen3TtsCloneWav} -t 1.50 -ac 1 -ar 24000 \
-          -c:a pcm_s16le -f wav "$out"
+          -i ${qwen3TtsCloneWav} -ac 1 -ar 24000 \
+          -c:a libmp3lame -b:a 64k \
+          -map_metadata -1 -write_xing 0 -id3v2_version 0 \
+          "$out"
       '';
   qwen3TtsSpeakerB64 = lib.removeSuffix "\n" (
     builtins.readFile (
       pkgs.runCommand "qwen3-tts-speaker.b64" { } ''
-        base64 -w0 ${qwen3TtsSpeakerWav} > "$out"
+        base64 -w0 ${qwen3TtsSpeakerMp3} > "$out"
       ''
     )
   );
@@ -449,8 +453,9 @@ in
           # llama.cpp serves wav and pcm, not mp3. Open WebUI 0.13.4 copies
           # this object onto the speech JSON after model and voice
           # (routers/audio/__init__.py, _tts_openai). speaker_ref_b64 is the
-          # 1.50 s PCM clip. speaker_ref_text is that clip's words, which
-          # selects ICL on the Q8_0 mmproj. lang is the Qwen3-TTS code for
+          # full clip as 64 kbps mono MP3. speaker_ref_text is that clip's
+          # transcript, which selects ICL on the Q8_0 mmproj. lang is the
+          # Qwen3-TTS code for
           # English; the preset's tts-lang is the same default for a curl
           # that omits it.
           AUDIO_TTS_OPENAI_PARAMS = builtins.toJSON {
