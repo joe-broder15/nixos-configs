@@ -289,6 +289,21 @@
           ) cyclops.config.services.homer.settings.services);
         assert nixpkgs.lib.elem "LLAMA_CACHE=/var/cache/llama-cpp"
           cyclops.config.systemd.services.llama-cpp.serviceConfig.Environment;
+        assert cyclops.config.systemd.services.llama-cpp.serviceConfig.LimitMEMLOCK == "infinity";
+        assert nixpkgs.lib.hasInfix "LimitMEMLOCK=infinity"
+          cyclops.config.systemd.units."llama-cpp.service".text;
+        # Hardening that must stay out of the way of mlock. Empty bounding
+        # set means no CAP_IPC_LOCK; infinity rlimit does not need it.
+        # @system-service allows @memlock and ~@privileged does not deny it.
+        assert cyclops.config.systemd.services.llama-cpp.serviceConfig.CapabilityBoundingSet == [ "" ];
+        assert nixpkgs.lib.elem "@system-service"
+          cyclops.config.systemd.services.llama-cpp.serviceConfig.SystemCallFilter;
+        assert nixpkgs.lib.elem "~@privileged"
+          cyclops.config.systemd.services.llama-cpp.serviceConfig.SystemCallFilter;
+        assert cyclops.config.systemd.services.llama-cpp.serviceConfig.MemoryDenyWriteExecute == false;
+        assert cyclops.config.systemd.services.llama-cpp.serviceConfig.PrivateUsers == false;
+        assert cyclops.config.systemd.services.llama-cpp.serviceConfig.PrivateDevices == false;
+        assert cyclops.config.systemd.services.llama-cpp.serviceConfig.DynamicUser == true;
         pkgs.runCommand "cyclops-ai-stack-check"
           {
             preset = cyclops.config.services.llama-cpp.settings.models-preset;
@@ -362,7 +377,22 @@
                 }
               }
             ' "$preset"
-            grep -F 'ctx-size=1048576' "$preset"
+            awk '
+              /^\[/ { section = $0 }
+              section == "[Inkling-2-Mini]" && $0 == "ctx-size=524288" { ctx = 1 }
+              section == "[Inkling-2-Mini]" && $0 == "cache-type-k=q8_0" { ck = 1 }
+              section == "[Inkling-2-Mini]" && $0 == "cache-type-v=q8_0" { cv = 1 }
+              END {
+                if (!ctx || !ck || !cv) {
+                  print "Inkling-2-Mini preset is missing ctx-size=524288 or q8_0 KV" > "/dev/stderr"
+                  exit 1
+                }
+              }
+            ' "$preset"
+            if grep -q -F 'ctx-size=1048576' "$preset"; then
+              echo "ctx-size=1048576 is still in the preset" >&2
+              exit 1
+            fi
             grep -F 'ctx-size=262144' "$preset"
             grep -F 'ctx-size=40960' "$preset"
             grep -F 'ctx-size=32768' "$preset"

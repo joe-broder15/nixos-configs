@@ -118,9 +118,12 @@ let
       # update_prompt_cache. Issue 33325 is this assert on Inkling-2-Mini
       # with Vulkan, still open after v1.1.0. PR 25584 is unmerged.
       cache-ram = 0;
-      # GGUF inkling2_loop.context_length. rope.dimension_count is 0.
-      # There are no YaRN keys. An explicit ctx-size is not reduced by --fit.
-      ctx-size = 1048576;
+      # GGUF inkling2_loop.context_length is 1048576. rope.dimension_count
+      # is 0. There are no YaRN keys. An explicit ctx-size is not reduced
+      # by --fit. Half of the GGUF length. q8_0 KV and cache-ram=0 stay.
+      # The child server still uses llama.cpp's auto slot count: n_parallel
+      # -1 becomes 4 slots with kv-unified, one shared KV pool of this size.
+      ctx-size = 524288;
       # q8_0 V requires Flash Attention. flash-attn is already on.
       # Head dim 128 divides the q8_0 block size of 32.
       cache-type-k = "q8_0";
@@ -349,6 +352,23 @@ in
           # shaders and open /dev/dri.
           MemoryDenyWriteExecute = lib.mkForce false;
           PrivateUsers = lib.mkForce false;
+          # ggml_vk_host_malloc asks Vulkan for host-visible, host-coherent
+          # memory. On one device, a failed vkAllocateMemory is the log line
+          # "ggml_vulkan: Failed to allocate pinned memory", and llama.cpp
+          # then copies through an unpinned CPU buffer (prompt processing
+          # around 16 tok/s). RADV pins that host memory with mlock. The
+          # kernel default RLIMIT_MEMLOCK is 8 MiB (MLOCK_LIMIT). The nixpkgs
+          # module does not set LimitMEMLOCK, so a plain assignment is enough
+          # (no mkForce). infinity does not need CAP_IPC_LOCK, and the
+          # module's empty CapabilityBoundingSet stays empty.
+          #
+          # systemd 262's SystemCallFilter @system-service includes @memlock
+          # (mlock, mlock2, mlockall). ~@privileged does not list those, so
+          # the syscall is already allowed. PrivateDevices is false in the
+          # module. DynamicUser stays; it does not clear this rlimit, and a
+          # router child inherits it. PrivateUsers is already off above, so
+          # this is not a user namespace with its own memlock ceiling.
+          LimitMEMLOCK = "infinity";
         };
       };
 
