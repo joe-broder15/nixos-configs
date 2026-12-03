@@ -48,10 +48,17 @@ let
   # (131072 bytes, the name included). open-webui-pre-start then fails
   # with status 203/EXEC. An EnvironmentFile still reaches execve.
   #
-  # v1.1.0 does not offer another place for the clip. --tts-speaker-file
-  # is llama-tts only, and tools/tts/tts.cpp is the only reader of
-  # tts_speaker_file. The qwen3tts loader does not fill gen_voices, so a
-  # CustomVoice GGUF does not make the voice field select a speaker.
+  # v1.1.0 does not offer another place for the clip. docs/multimodal/tts.md
+  # lists --tts-speaker-file for the model, then says llama-server sets
+  # --tts-lang and --tts-voice, or takes them per request. common/arg.cpp
+  # registers those two for LLAMA_EXAMPLE_SERVER and registers
+  # --tts-speaker-file and --tts-speaker-text for LLAMA_EXAMPLE_TTS only.
+  # tools/tts/tts.cpp is the only reader of tts_speaker_file. The router
+  # parses the preset with LLAMA_EXAMPLE_SERVER and ignore_unknown_keys
+  # false (common/preset.h), so a tts-speaker-file key is rejected in
+  # load_from_ini. handle_tts_impl reads params.tts_lang and params.tts_voice
+  # only. The qwen3tts loader does not fill gen_voices, so a CustomVoice
+  # GGUF does not make the voice field select a speaker.
   #
   # The speaker encoder (PROJECTOR_TYPE_QWEN3TTS_SPKENC) wants 24 kHz.
   # PCM16 at that rate for the whole clip does not fit under the limit.
