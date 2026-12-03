@@ -23,7 +23,7 @@
       # (192.168.1.184), imported by the workstation profile. It is not mDNS.
       # Port 8080 is services.llama-cpp on cyclops. The model key is the router
       # preset section, which is the id GET /v1/models returns.
-      # Left out: Qwen3-Embedding-4B (embeddings), Qwen3-TTS (speech), Clef
+      # Left out: Qwen3-Embedding-4B (embeddings), Kokoro-82M (speech), Clef
       # (decisions on /v1/systemone, not chat), and Qwen3-ASR-1.7B
       # (speech to text).
       providers.llama-cpp = {

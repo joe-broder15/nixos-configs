@@ -7,8 +7,8 @@
 # /var/cache/llama-cpp). The preset names the file with hf-file and the
 # projector with mmproj-url. llama.cpp 1.1.0 follows the main branch; the
 # repo spec has no commit. Speech to text is the Qwen3-ASR-1.7B preset on
-# this same router. Text to speech is the Qwen3-TTS preset. Open WebUI posts
-# the pinned speaker clip on /v1/audio/speech.
+# this same router. Text to speech is the Kokoro-82M preset. Its voices
+# are in the mmproj, so Open WebUI sends a voice name and no speaker clip.
 #
 # Optional Hugging Face token (public repos download without one):
 #   services.aiStack.hfTokenKey = "huggingface/token";
@@ -40,26 +40,8 @@ let
   # amdttm is the Instinct DKMS module and is ignored on Strix Halo.
   gpuPages = 105 * 1024 * 1024 * 1024 / 4096;
 
-  # Qwen's published clone clip, the ref_audio in
-  # Qwen/Qwen3-TTS-12Hz-1.7B-Base's README. 24 kHz mono IEEE-float wav,
-  # 8.08 s, under llama.cpp's 30 s reference cap. The transcript is that
-  # README's ref_text. miniaudio, which llama-server uses for speaker_ref,
-  # accepts this float wav. The hash pins these bytes to that transcript.
-  qwen3TtsCloneWav = pkgs.fetchurl {
-    url = "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-Repo/clone.wav";
-    hash = "sha256-SA9V9Bxxw9ecKprMSPC/s8WkYiLm6evz4oiOk1Aaa1w=";
-  };
-  qwen3TtsSpeakerText = "Okay. Yeah. I resent you. I love you. I respect you. But you know what? You blew it! And thanks to you.";
-  qwen3TtsSpeakerB64 = lib.removeSuffix "\n" (
-    builtins.readFile (
-      pkgs.runCommand "qwen3-tts-speaker.b64" { } ''
-        base64 -w0 ${qwen3TtsCloneWav} > "$out"
-      ''
-    )
-  );
-
   # nixpkgs llama-cpp 1.1.0 is ggml-org/llama.cpp v1.1.0, which has
-  # inkling2_loop, clef, and Qwen3-TTS. Vulkan is the Strix Halo path.
+  # inkling2_loop, clef, and Kokoro. Vulkan is the Strix Halo path.
   llamaPkg = pkgs.llama-cpp-vulkan;
   # That package (build 12359) ships without embedded UI assets, so GET / is
   # llama-server's JSON 404. Serve the matching prebuilt Llama Chat. Bump the
@@ -157,39 +139,23 @@ let
       cache-type-k = "q8_0";
       cache-type-v = "q8_0";
     };
-    # ggml-org publishes one Qwen3-TTS repo, Qwen3-TTS-12Hz-1.7B-Base-GGUF:
-    # Q4_K_M, Q8_0, and bf16, plus Q8_0 and bf16 mmprojs. No 0.6B repo and
-    # no CustomVoice repo. Base has no named voices. Qwen's config.json
-    # spk_id is empty, and this GGUF has no voice metadata, so n_voices is 0.
-    # A CustomVoice GGUF would answer the OpenAI voice field. ggml-org does
-    # not publish one, so this preset stays on the Base repo they do.
-    #
-    # --tts-speaker-file is registered for llama-tts only
-    # (common/arg.cpp, set_examples LLAMA_EXAMPLE_TTS). llama-server rejects
-    # it, so the preset cannot name a wav. /v1/audio/speech copies every
-    # field, including speaker_ref_b64, into the /tts body
-    # (convert_speech_to_tts). Open WebUI merges AUDIO_TTS_OPENAI_PARAMS
-    # into that JSON. The voice string is ignored when n_voices is 0, and
-    # this GGUF has no tts chat template, so the voice is not spoken.
-    #
-    # Q8_0 plus the Q8_0 mmproj is 2294297312 bytes (about 2.3 GB). The
-    # mmproj sets clip.has_audio_encoder and
-    # clip.audio.projector_type=qwen3tts_spkenc, so the transcript uses the
-    # reference codes. Without the transcript the encoder still supplies the
-    # speaker embedding, which the Qwen README describes as a weaker clone.
-    #
-    # qwen3tts.context_length in Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf is 32768.
-    # Head dim is 128 (qwen3tts.attention.key_length), so q8_0 KV is valid
-    # with flash-attn. The talker has a KV cache. A request that omits
-    # n_predict stops at the model cap of 512 frames, about 43 s at 12 Hz.
-    "Qwen3-TTS" = gpu // {
-      hf-repo = "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF";
-      hf-file = "Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf";
-      mmproj-url = "https://huggingface.co/ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF/resolve/main/mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf";
-      tts-lang = "en";
-      ctx-size = 32768;
-      cache-type-k = "q8_0";
-      cache-type-v = "q8_0";
+    # Voices ship inside the mmproj. Default voice is the model's own default.
+    # GGUF kokoro.context_length. The position table has this many rows.
+    # Attention is non-causal and there is no KV cache, so one segment
+    # has to fit in the ubatch. Text above 510 phonemes is split.
+    # tts-voice is a llama-server flag (LLAMA_EXAMPLE_SERVER). The mmproj
+    # stores the voices, so /v1/audio/speech selects one by name and does
+    # not need a speaker clip.
+    "Kokoro-82M" = {
+      hf-repo = "ggml-org/Kokoro-82M-GGUF";
+      hf-file = "Kokoro-82M-F32.gguf";
+      mmproj-url = "https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/main/mmproj-Kokoro-82M-F16.gguf";
+      tts-voice = "af_heart";
+      n-gpu-layers = 99;
+      fit = "off";
+      ctx-size = 512;
+      batch-size = 512;
+      ubatch-size = 512;
     };
     # qwen3vl.context_length in Qwen3-ASR-1.7B-Q8_0.gguf is 65536.
     # That file has no rope.scaling key. Head dim is 128, so q8_0 KV is
@@ -298,15 +264,10 @@ in
           host = "0.0.0.0";
           port = llamaPort;
           # Keep Inkling (chat, with its mmproj), Qwen3-Embedding-4B, and
-          # Qwen3-TTS loaded together. Clef and Qwen3-ASR-1.7B are the other
+          # Kokoro loaded together. Clef and Qwen3-ASR-1.7B are the other
           # presets. A request for either one unloads the idle model with the
           # oldest last_used. Speech to text waits for that load when
           # Qwen3-ASR-1.7B is not already resident.
-          #
-          # Qwen3-TTS is that third resident preset. The Q8_0 pair is
-          # 2294297312 bytes, and the talker context is 32768 with q8_0 KV.
-          # That set still fits under the 105 GiB ttm cap, so models-max
-          # stays 3.
           #
           # llama.cpp v1.1.0 (this flake's llama-cpp) does not refuse a
           # preset past models-max. server_models_sched::tick calls pick_victim
@@ -390,7 +351,7 @@ in
           # Nix stays the source of truth. These are ConfigVars, so a saved
           # database row would otherwise ignore later changes to this file.
           ENABLE_PERSISTENT_CONFIG = "False";
-          # Chat default. Clef, the embedding model, Qwen3-TTS, and Qwen3-ASR
+          # Chat default. Clef, the embedding model, Kokoro, and Qwen3-ASR
           # are also listed by the router. They are not chat models.
           DEFAULT_MODELS = "Inkling-2-Mini";
           # Document RAG uses the same router. Engine "openai" skips the
@@ -411,22 +372,12 @@ in
           AUDIO_TTS_ENGINE = "openai";
           AUDIO_TTS_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llamaPort}/v1";
           AUDIO_TTS_OPENAI_API_KEY = "local";
-          AUDIO_TTS_MODEL = "Qwen3-TTS";
-          # Not a built-in voice. v1.1.0 ignores this string when n_voices
-          # is 0. The clip below is the speaker.
-          AUDIO_TTS_VOICE = "reference";
-          # llama.cpp serves wav and pcm, not mp3. Open WebUI 0.13.4 copies
-          # this object onto the speech JSON after model and voice
-          # (routers/audio/__init__.py, _tts_openai). speaker_ref_b64 is the
-          # pinned clone.wav. speaker_ref_text is its transcript, which
-          # selects ICL on the Q8_0 mmproj. lang is the Qwen3-TTS code for
-          # English; the preset's tts-lang is the same default for a curl
-          # that omits it.
+          AUDIO_TTS_MODEL = "Kokoro-82M";
+          # Kokoro rejects OpenAI voice names such as alloy.
+          AUDIO_TTS_VOICE = "af_heart";
+          # llama.cpp serves wav and pcm, not mp3.
           AUDIO_TTS_OPENAI_PARAMS = builtins.toJSON {
             response_format = "wav";
-            lang = "en";
-            speaker_ref_b64 = qwen3TtsSpeakerB64;
-            speaker_ref_text = qwen3TtsSpeakerText;
           };
           # Open WebUI 0.13.4 (this nixpkgs pin) reads these names.
           # The query URL is the local server. This version still accepts
@@ -503,7 +454,7 @@ in
           "llama-cpp.service"
           "searx.service"
         ];
-        # pydub transcodes the TTS wav to mp3 and shells out to ffmpeg.
+        # pydub transcodes Kokoro's wav to mp3 and shells out to ffmpeg.
         path = [ pkgs.ffmpeg-headless ];
       };
 
