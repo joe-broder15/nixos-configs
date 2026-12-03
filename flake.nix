@@ -116,9 +116,7 @@
 
       # The script and the router preset are cheap store paths. Building them
       # checks that the pinned filenames and LFS oids survived into the units.
-      # Evaluating the Open WebUI speech params also fetches the pinned
-      # speaker wav (under 1 MiB) and base64-encodes it. It does not download
-      # GGUF weights or build the cyclops system closure.
+      # It does not download GGUF weights or build the cyclops system closure.
       checks.${system}.cyclops-ai-stack =
         let
           cyclops = nixosConfigurations.cyclops;
@@ -237,18 +235,11 @@
         assert
           cyclops.config.services.open-webui.environment.AUDIO_TTS_OPENAI_API_BASE_URL
           == "http://127.0.0.1:8080/v1";
-        assert cyclops.config.services.open-webui.environment.AUDIO_TTS_MODEL == "Qwen3-TTS";
-        assert cyclops.config.services.open-webui.environment.AUDIO_TTS_VOICE == "reference";
+        assert cyclops.config.services.open-webui.environment.AUDIO_TTS_MODEL == "Kokoro-82M";
+        assert cyclops.config.services.open-webui.environment.AUDIO_TTS_VOICE == "af_heart";
         assert ttsParams.response_format == "wav";
-        assert ttsParams.lang == "en";
-        assert
-          ttsParams.speaker_ref_text
-          == "Okay. Yeah. I resent you. I love you. I respect you. But you know what? You blew it! And thanks to you.";
-        assert nixpkgs.lib.hasPrefix "UklG" ttsParams.speaker_ref_b64;
-        assert builtins.stringLength ttsParams.speaker_ref_b64 == 1034320;
-        assert nixpkgs.lib.all (
-          value: !(nixpkgs.lib.hasInfix "Kokoro" value) && !(nixpkgs.lib.hasInfix "af_heart" value)
-        ) (nixpkgs.lib.attrValues cyclops.config.services.open-webui.environment);
+        assert !(ttsParams ? speaker_ref_b64);
+        assert !(ttsParams ? speaker_ref_text);
         assert cyclops.config.services.open-webui.environment.ENABLE_WEB_SEARCH == "True";
         assert cyclops.config.services.open-webui.environment.WEB_SEARCH_ENGINE == "searxng";
         assert
@@ -334,11 +325,12 @@
             grep -F 'mmproj-url=https://huggingface.co/ggml-org/Clef-GGUF/resolve/main/mmproj-Clef-Q8_0.gguf' "$preset"
             grep -F 'hf-repo=Qwen/Qwen3-Embedding-4B-GGUF' "$preset"
             grep -F 'hf-file=Qwen3-Embedding-4B-Q8_0.gguf' "$preset"
-            grep -F 'hf-repo=ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF' "$preset"
-            grep -F 'hf-file=Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf' "$preset"
-            grep -F 'mmproj-url=https://huggingface.co/ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF/resolve/main/mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf' "$preset"
-            if grep -q -F 'Kokoro' "$preset" || grep -q -F 'af_heart' "$preset"; then
-              echo "Kokoro preset was reintroduced" >&2
+            grep -F 'hf-repo=ggml-org/Kokoro-82M-GGUF' "$preset"
+            grep -F 'hf-file=Kokoro-82M-F32.gguf' "$preset"
+            grep -F 'mmproj-url=https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/main/mmproj-Kokoro-82M-F16.gguf' "$preset"
+            grep -F 'tts-voice=af_heart' "$preset"
+            if grep -q -F 'Qwen3-TTS' "$preset"; then
+              echo "Qwen3-TTS preset is still present" >&2
               exit 1
             fi
             grep -F 'hf-repo=ggml-org/Qwen3-ASR-1.7B-GGUF' "$preset"
@@ -361,22 +353,8 @@
             grep -F 'pooling=last' "$preset"
             grep -F 'embedding=true' "$preset"
             grep -F 'no-mmproj=true' "$preset"
-            test "$(grep -c -F 'cache-type-k=q8_0' "$preset")" = 4
-            test "$(grep -c -F 'cache-type-v=q8_0' "$preset")" = 4
-            awk '
-              /^\[/ { section = $0 }
-              section == "[Qwen3-TTS]" && $0 == "ctx-size=32768" { ctx = 1 }
-              section == "[Qwen3-TTS]" && $0 == "cache-type-k=q8_0" { ck = 1 }
-              section == "[Qwen3-TTS]" && $0 == "cache-type-v=q8_0" { cv = 1 }
-              section == "[Qwen3-TTS]" && $0 == "flash-attn=on" { fa = 1 }
-              section == "[Qwen3-TTS]" && $0 == "tts-lang=en" { lang = 1 }
-              END {
-                if (!ctx || !ck || !cv || !fa || !lang) {
-                  print "Qwen3-TTS preset is missing ctx-size, q8_0 KV, flash-attn, or tts-lang" > "/dev/stderr"
-                  exit 1
-                }
-              }
-            ' "$preset"
+            test "$(grep -c -F 'cache-type-k=q8_0' "$preset")" = 3
+            test "$(grep -c -F 'cache-type-v=q8_0' "$preset")" = 3
             awk '
               /^\[/ { section = $0 }
               section == "[Inkling-2-Mini]" && $0 == "ctx-size=524288" { ctx = 1 }
@@ -395,7 +373,9 @@
             fi
             grep -F 'ctx-size=262144' "$preset"
             grep -F 'ctx-size=40960' "$preset"
-            grep -F 'ctx-size=32768' "$preset"
+            grep -F 'ctx-size=512' "$preset"
+            grep -F 'batch-size=512' "$preset"
+            grep -F 'ubatch-size=512' "$preset"
             grep -F 'batch-size=262144' "$preset"
             grep -F 'ubatch-size=262144' "$preset"
             grep -F 'batch-size=8192' "$preset"
