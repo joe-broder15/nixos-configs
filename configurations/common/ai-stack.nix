@@ -41,19 +41,43 @@ let
   gpuPages = 105 * 1024 * 1024 * 1024 / 4096;
 
   # Qwen's published clone clip, the ref_audio in
-  # Qwen/Qwen3-TTS-12Hz-1.7B-Base's README. 24 kHz mono IEEE-float wav,
-  # 8.08 s, under llama.cpp's 30 s reference cap. The transcript is that
-  # README's ref_text. miniaudio, which llama-server uses for speaker_ref,
-  # accepts this float wav. The hash pins these bytes to that transcript.
+  # Qwen/Qwen3-TTS-12Hz-1.7B-Base's README. 24 kHz mono IEEE-float, 8.08 s.
+  # The hash pins those bytes. The full file base64 is 1034320 characters.
+  # Open WebUI copies AUDIO_TTS_OPENAI_PARAMS into the service environment.
+  # execve returns E2BIG when one string is at least MAX_ARG_STRLEN
+  # (131072 bytes, the name included). open-webui-pre-start then fails
+  # with status 203/EXEC. An EnvironmentFile still reaches execve.
+  #
+  # v1.1.0 does not offer another place for the clip. --tts-speaker-file
+  # is llama-tts only, and tools/tts/tts.cpp is the only reader of
+  # tts_speaker_file. The qwen3tts loader does not fill gen_voices, so a
+  # CustomVoice GGUF does not make the voice field select a speaker.
+  #
+  # The speaker encoder (PROJECTOR_TYPE_QWEN3TTS_SPKENC) wants 24 kHz.
+  # PCM16 at that rate for the whole clip does not fit under the limit.
+  # Voice energy for the first two phrases ends at 1.26 s and the next
+  # phrase starts at 1.82 s. 1.50 s is inside that silence. The transcript
+  # is only those words: ICL continues from the reference codes, and a
+  # transcript of audio that was cut off is wrong.
   qwen3TtsCloneWav = pkgs.fetchurl {
     url = "https://qianwen-res.oss-cn-beijing.aliyuncs.com/Qwen3-TTS-Repo/clone.wav";
     hash = "sha256-SA9V9Bxxw9ecKprMSPC/s8WkYiLm6evz4oiOk1Aaa1w=";
   };
-  qwen3TtsSpeakerText = "Okay. Yeah. I resent you. I love you. I respect you. But you know what? You blew it! And thanks to you.";
+  qwen3TtsSpeakerText = "Okay. Yeah.";
+  qwen3TtsSpeakerWav =
+    pkgs.runCommand "qwen3-tts-speaker.wav"
+      {
+        nativeBuildInputs = [ pkgs.ffmpeg-headless ];
+      }
+      ''
+        ffmpeg -nostdin -hide_banner -loglevel error -y \
+          -i ${qwen3TtsCloneWav} -t 1.50 -ac 1 -ar 24000 \
+          -c:a pcm_s16le -f wav "$out"
+      '';
   qwen3TtsSpeakerB64 = lib.removeSuffix "\n" (
     builtins.readFile (
       pkgs.runCommand "qwen3-tts-speaker.b64" { } ''
-        base64 -w0 ${qwen3TtsCloneWav} > "$out"
+        base64 -w0 ${qwen3TtsSpeakerWav} > "$out"
       ''
     )
   );
@@ -161,8 +185,8 @@ let
     # Q4_K_M, Q8_0, and bf16, plus Q8_0 and bf16 mmprojs. No 0.6B repo and
     # no CustomVoice repo. Base has no named voices. Qwen's config.json
     # spk_id is empty, and this GGUF has no voice metadata, so n_voices is 0.
-    # A CustomVoice GGUF would answer the OpenAI voice field. ggml-org does
-    # not publish one, so this preset stays on the Base repo they do.
+    # PROJECTOR_TYPE_QWEN3TTS_GEN does not load voice tensors, so a
+    # community CustomVoice GGUF would not make voice select a speaker.
     #
     # --tts-speaker-file is registered for llama-tts only
     # (common/arg.cpp, set_examples LLAMA_EXAMPLE_TTS). llama-server rejects
@@ -418,7 +442,7 @@ in
           # llama.cpp serves wav and pcm, not mp3. Open WebUI 0.13.4 copies
           # this object onto the speech JSON after model and voice
           # (routers/audio/__init__.py, _tts_openai). speaker_ref_b64 is the
-          # pinned clone.wav. speaker_ref_text is its transcript, which
+          # 1.50 s PCM clip. speaker_ref_text is that clip's words, which
           # selects ICL on the Q8_0 mmproj. lang is the Qwen3-TTS code for
           # English; the preset's tts-lang is the same default for a curl
           # that omits it.
