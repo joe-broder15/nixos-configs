@@ -9,6 +9,7 @@
       qbittorrentOnly = true;
     })
     ../common/ai-stack.nix
+    ./comfyui.nix
   ];
 
   networking.hostName = "cyclops";

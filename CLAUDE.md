@@ -42,7 +42,8 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   ├── homelab/
 │   │   └── configuration.nix              # Proxmox VM: imports ../common/server.nix and ../common/wireguard.nix (qbittorrentOnly, same Proton secret as cyclops). GRUB on /dev/sda. Hostname homelab-nixos.
 │   ├── cyclops/
-│   │   └── configuration.nix              # Imports ../common/server.nix, ../common/wireguard.nix (qbittorrentOnly, shared Proton secret while the Proxmox homelab is offline), and ../common/ai-stack.nix. EFI systemd-boot. Hostname cyclops.
+│   │   ├── comfyui.nix                    # ComfyUI (nixpkgs services.comfyui, ROCm gfx1151) on 127.0.0.1:8188 behind nginx, with ComfyUI-Qwen-TTS pinned; state under /var/lib/comfyui. Imported by cyclops configuration.nix.
+│   │   └── configuration.nix              # Imports ../common/server.nix, ../common/wireguard.nix (qbittorrentOnly, shared Proton secret while the Proxmox homelab is offline), ../common/ai-stack.nix, and ./comfyui.nix. EFI systemd-boot. Hostname cyclops.
 │   └── thinkpad/
 │       └── configuration.nix              # ThinkPad T14. Imports ../common/workstation.nix with its own WireGuard secret and enables Firefox. Hostname thinkpad-nixos. systemd-boot.
 ├── hardware/
