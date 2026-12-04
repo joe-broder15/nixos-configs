@@ -68,15 +68,22 @@ let
 
     build-system = [ python3.pkgs.setuptools ];
 
-    # nixpkgs has these libraries. Their versions sit just outside the
-    # sdist's pins, and the APIs this program calls are unchanged:
-    # semver 3.1.0 still exports VersionInfo.parse, blake3 1.0.8 still
-    # exposes blake3().update/digest/hexdigest, and mixpanel 5.0.0 still
-    # takes Mixpanel(token, consumer=Consumer(request_timeout=, retry_limit=)).
-    # The <5 pin is a Windows pydantic DLL workaround.
+    # This nixpkgs pin has these libraries just outside the sdist pins.
+    # The calls this program makes are unchanged, so only these names are
+    # relaxed (not every dependency):
+    # blake3 1.0.8 vs >=1.0.9: blake3().update/digest/hexdigest.
+    # mixpanel 5.0.0 vs <5: Mixpanel(token, consumer=Consumer(request_timeout=,
+    # retry_limit=)). The <5 pin is a Windows pydantic DLL workaround.
+    # semver 3.1.0 vs ~=3.0.2: VersionInfo.parse.
+    # posthog 8.4.0 vs >=6,<8. tracking.py imports Posthog only inside
+    # PostHogProvider.__init__ (the module-level import is TYPE_CHECKING).
+    # COMFY_NO_TELEMETRY returns before that constructor. The 8.4.0 call still
+    # matches: Posthog(project_api_key=, host=, disable_geoip=, max_retries=,
+    # timeout=) and capture(event=, distinct_id=, properties=).
     pythonRelaxDeps = [
       "blake3"
       "mixpanel"
+      "posthog"
       "semver"
     ];
 
