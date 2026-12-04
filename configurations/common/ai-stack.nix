@@ -112,30 +112,48 @@ let
 
   # Router mode lists three sources (server_models::load_models). This host
   # sets no --models-dir. The other two are this file and the Hugging Face
-  # cache at LLAMA_CACHE. load_from_cache names each cached GGUF
-  # "<user>/<repo>:<quant>". A section name such as Qwen4-35B-A3B does not
-  # match that, so both rows stay. Llama Chat shows "Qwen4-35B-A3B" and
-  # "ggml-org/Qwen4-35B-A3B" with tag Q4_K_M.
+  # cache at LLAMA_CACHE. load_from_cache names each cached model
+  # "<user>/<repo>:<quant>". A split GGUF is one row: common_list_cached_models
+  # keeps a file only when its split index is 1 (is_listed_model) and tags it
+  # from the filename. Later shards are not rows. A section name such as
+  # Qwen4-35B-A3B does not match that, so both rows stay until dedup. Llama
+  # Chat shows "Qwen4-35B-A3B" and "ggml-org/Qwen4-35B-A3B-GGUF" with tag Q4_K_M.
   #
   # dedup-cache-models is a preset key, not a llama-server flag
   # (is_preset_only, added only by common_params_add_preset_options).
   # The [*] section is copied onto every preset. load_models then hides a
-  # cache row from GET /models and GET /v1/models when that row's file is
-  # the preset's hf-repo plus hf-file. The preset id stays. Downloads still
-  # use LLAMA_CACHE. A hidden id still loads if a client asks for it.
+  # cache row from GET /models and GET /v1/models when that row's resolved
+  # file is the preset's hf-file. For a split, both sides are the first
+  # shard: the preset names it, and the cache row's find_best_model skips
+  # every later shard. The preset id stays. Downloads still use LLAMA_CACHE.
+  # A hidden id still loads if a client asks for it.
+  #
+  # A missing hf-file does not remove the preset. get_hf_plan requires an
+  # exact path in the repo tree, logs that the file is not there, and
+  # returns no files. The child then exits with an empty model path. The
+  # preset stays on GET /models and the load fails.
   modelsPreset = (pkgs.formats.ini { }).generate "llama-cpp-models-preset.ini" {
     "*" = {
       dedup-cache-models = true;
     };
     # hf-file selects the weight name. The colon tag on hf-repo is a quant
     # name, not a git commit, so these lines follow the repo's main branch.
-    # mmproj-url names the BF16 projector. This repo publishes no Q8 mmproj.
-    # Auto-download would not select a file we have not named.
+    # The repo was recreated on 2026-12-04. The single-file Q4_K_M is gone.
+    # The weights are three shards from --no-tensor-first-split (the first
+    # shard is metadata only). b12973 common/download.cpp get_hf_plan matches
+    # hf-file exactly, then get_split_files downloads every shard with that
+    # prefix and count. The primary path has to be the first shard:
+    # llama-model-loader.cpp rejects a split whose split.no is not 0, and
+    # opens the siblings next to that file. Naming a later shard, or the
+    # old unsplit name, does not load this model.
+    # mmproj-url is the Q8_0 projector published with that conversion.
+    # Auto-download would not select a file we have not named. MTP is a
+    # separate sidecar (--no-mtp on the trunk). This preset does not load it.
     "Qwen4-35B-A3B" = gpu // {
       hf-repo = "ggml-org/Qwen4-35B-A3B-GGUF";
-      hf-file = "Qwen4-35B-A3B-Q4_K_M.gguf";
-      mmproj-url = "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-BF16.gguf";
-      # Chat template from the GGUF. The BF16 projector is what accepts images.
+      hf-file = "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf";
+      mmproj-url = "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-Q8_0.gguf";
+      # Chat template from the GGUF. The Q8_0 projector is what accepts images.
       jinja = true;
       # RAM prompt cache. b12973 still copies slot state in prompt_save
       # through llama_state_seq_get_data_ext. On Vulkan in v1.1.0 that
