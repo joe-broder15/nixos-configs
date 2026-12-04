@@ -133,14 +133,14 @@ in
     port = comfyPort;
     # --lowvram does nothing while dynamic VRAM is on, which is the default
     # (comfy/cli_args.py enables_dynamic_vram). --reserve-vram is the knob.
-    # The llama.cpp resident weights are Qwen4-35B-A3B Q4_K_M plus its BF16
-    # projector, Qwen3-Embedding-4B, and Kokoro, 41460628480 bytes (38.6 GiB).
-    # Qwen4's preset ctx is 524288. That q8_0 full-attention and indexer cache
-    # plus the linear state is 7394951168 bytes (6.89 GiB). The embedding
-    # cache is 3208642560 bytes (2.99 GiB). The fit-target keeps 4 GiB.
+    # The llama.cpp resident weights are Qwen4-35B-A3B split Q4_K_M plus its
+    # Q8_0 projector, Qwen3-Embedding-4B, and Kokoro, 38061923680 bytes
+    # (35.4 GiB). Qwen4's preset ctx is 524288. That q8_0 full-attention and
+    # indexer cache plus the linear state is 7394951168 bytes (6.89 GiB). The
+    # embedding cache is 3208642560 bytes (2.99 GiB). The fit-target keeps 4 GiB.
     # README's memory section adds the 1.83 GiB compute-graph bound and this
-    # unit's 24G (24000000000 bytes): 82327366656 bytes, 76.67 GiB of the
-    # 105 GiB cap, leaving 30415524864 bytes (28.33 GiB).
+    # unit's 24G (24000000000 bytes): 78928661856 bytes, 73.51 GiB of the
+    # 105 GiB cap, leaving 33814229664 bytes (31.49 GiB).
     # --reserve-vram 81 leaves 24 GB when the device reports about 105 GB,
     # matching MemoryMax. One Qwen3-TTS 1.7B job is about 8-12 GiB and fits.
     # Three 1.7B checkpoints together are about 16-20 GiB and still fit.
