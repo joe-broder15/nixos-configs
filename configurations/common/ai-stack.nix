@@ -43,17 +43,23 @@ let
 
   # TEMPORARY, remove when nixpkgs packages llama.cpp >= b12969
   # (ggml-org/llama.cpp#33626). nixpkgs llama-cpp 1.1.0 is tag v1.1.0,
-  # commit 171527522610996f5f0acf12334e185156ca8f44, build 12359. That
-  # build throws "unknown pre-tokenizer type: 'qwen4'" while loading this
-  # GGUF (tokenizer.ggml.pre = qwen4) and its converter does not register
-  # Qwen4MoeForConditionalGeneration. b12973 is the newest ggml-org build
-  # tag that contains that pull request.
+  # commit 171527522610996f5f0acf12334e185156ca8f44. src/llama-vocab.cpp
+  # in that commit has no qwen4 pre-tokenizer, so loading this GGUF
+  # (tokenizer.ggml.pre = qwen4) throws "unknown pre-tokenizer type:
+  # 'qwen4'". Its converter does not register
+  # Qwen4MoeForConditionalGeneration. The package bakes build number
+  # 12774. b12973 is the newest ggml-org build tag that contains that
+  # pull request.
   #
   # Only cyclops imports this module, so only cyclops' router uses the
   # override. homelab-proxmox, thinkpad, and desktop keep nixpkgs llama.cpp.
   # Vulkan is the Strix Halo path. The nixpkgs package bakes the build
   # number into preConfigure and the LLAMA_BUILD_* cmake flags, and those
   # do not follow version, so both are rewritten here. There are no patches.
+  #
+  # npmDeps is the package's own fetchNpmDeps. It follows finalAttrs.src
+  # and finalAttrs.npmRoot, which on this pin is ui/apps/chat (ui/lib/ui
+  # on e713fda). The hash below is that directory of the b12973 src.
   llamaCppRev = "59b716523f1ba73be12a9f0f51eb4c072b7fa523";
   llamaCppBuild = "12973";
   llamaPkg = pkgs.llama-cpp-vulkan.overrideAttrs (old: {
@@ -64,8 +70,19 @@ let
       rev = llamaCppRev;
       hash = "sha256-sgTY3x8G5wCiMdUd33k+OYpYAS4Z6Z3jnHBx0GTHZrc=";
     };
-    npmDepsHash = "sha256-QtlMC9hCg/FG6oy5r5vwZKudJuLi1VoBuWnwHT86uEI=";
-    preConfigure = lib.replaceStrings [ "LLAMA_BUILD_NUMBER=12359" ] [ "LLAMA_BUILD_NUMBER=${llamaCppBuild}" ] old.preConfigure;
+    npmDepsHash = "sha256-ogXf1Ay3TnCLbkMcXVHdZhxL3PzJdlMT+RyXpcy/Qrw=";
+    # Rewrite whichever build number nixpkgs interpolated. A literal
+    # 12359 matched e713fda and misses 12774 on c555305.
+    preConfigure = lib.concatMapStringsSep "\n" (
+      line:
+      let
+        matched = builtins.match "^(.*)LLAMA_BUILD_NUMBER=[0-9]+(.*)$" line;
+      in
+      if matched == null then
+        line
+      else
+        "${builtins.elemAt matched 0}LLAMA_BUILD_NUMBER=${llamaCppBuild}${builtins.elemAt matched 1}"
+    ) (lib.splitString "\n" old.preConfigure);
     cmakeFlags = map (
       flag:
       if lib.hasInfix "LLAMA_BUILD_NUMBER" flag then
