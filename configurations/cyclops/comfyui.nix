@@ -130,20 +130,24 @@ in
     port = comfyPort;
     # --lowvram does nothing while dynamic VRAM is on, which is the default
     # (comfy/cli_args.py enables_dynamic_vram). --reserve-vram is the knob.
-    # 56 GB left for the other GPU users: the llama.cpp resident set is about
-    # 22.9 GiB of weights (Inkling IQ4_NL + projector + Qwen3-Embedding-4B +
-    # Qwen3-TTS Q8_0 + projector) plus KV. Inkling's preset ctx is 524288.
-    # A rough q8_0 KV for its global layers is around 6 GiB, and the embedding
-    # and Qwen3-TTS caches are smaller. The llama fit-target keeps 4 GiB.
+    # The 105 GiB GTT is shared with llama.cpp. With Qwen4-35B-A3B Q4_K_M at
+    # ctx 524288 the resident set is about 52.8 GiB, including the 4 GiB
+    # fit-target: Qwen4 33.53, mmproj 0.84, Qwen3-Embedding-4B 3.99, Kokoro
+    # 0.25, Qwen4 KV 7.1, embedding KV 2.99, fit-target 4.00. That leaves
+    # about 52.2 GiB. This unit's cap is 24 GiB, so the reserve is 81 GB
+    # when the device reports about 105 GB (105 - 81 = 24), matching MemoryMax.
+    # One Qwen3-TTS 1.7B job is about 8-12 GiB and fits. Three 1.7B checkpoints
+    # together are about 16-20 GiB and still fit. A 14B bf16 video checkpoint
+    # is about 28 GiB before activations and does not.
     # --disable-mmap avoids the gfx1151 mmap stall above 64 GiB.
-    # --cache-none drops weights after a run so they are not held next to
-    # llama.cpp. --use-pytorch-cross-attention is PyTorch SDPA.
+    # --cache-none drops weights after a run so they are not held inside the
+    # 24 GiB cap. --use-pytorch-cross-attention is PyTorch SDPA.
     extraArgs = [
       "--use-pytorch-cross-attention"
       "--disable-mmap"
       "--cache-none"
       "--reserve-vram"
-      "56"
+      "81"
     ];
     extraPackages =
       ps:
@@ -186,10 +190,14 @@ in
         "video"
       ];
       # GTT is system RAM, so the cgroup counts PyTorch's GPU allocations.
-      # 48G is the backstop matching --reserve-vram 56 against a 105 GiB GTT.
-      # A later video model that needs more than this has to raise MemoryMax,
-      # lower --reserve-vram, and not run beside Inkling's 524288-token cache.
-      MemoryMax = "48G";
+      # 24G matches --reserve-vram 81 against a 105 GiB GTT (105 - 81 = 24).
+      # The llama set is about 52.8 GiB, so about 28.2 GiB of the 105 GiB GTT
+      # is in neither budget. A video model that needs more than 24 GiB
+      # has to raise MemoryMax, lower --reserve-vram by the same amount, and
+      # not run beside the Qwen4 524288-token cache.
+      # OOMScoreAdjust stays 500 so this unit is the one the killer prefers.
+      # MemorySwapMax stays 0. --cache-none and --disable-mmap stay as well.
+      MemoryMax = "24G";
       MemorySwapMax = "0";
       OOMScoreAdjust = 500;
       LimitMEMLOCK = "infinity";
