@@ -18,16 +18,15 @@
 # catches that.
 #
 # The static config also wires up web search and the decision model.
-# SearXNG is not one of OpenCode's built-in websearch providers, and the
-# integrations catalog is hidden in enterprise mode, so
+# SearXNG is not one of OpenCode's built-in websearch providers, so
 # @openchamber/opencode-search-providers is named in plugins with
 # websearch.provider searxng; the plugin reads SEARXNG_URL from the
 # environment for the local SearXNG (configurations/common/ai-stack.nix,
 # json format on, limiter off). Clef answers the router's /v1/systemone,
-# and OPENCHAMBER_JEV_URL plus OPENCHAMBER_JEV_MODEL point OpenChamber's
-# classification (decision) requests at it. Enterprise mode allows that
-# endpoint as the only Jev source and selects it by default; the router
-# has no API key.
+# and OPENCHAMBER_JEV_URL plus OPENCHAMBER_JEV_MODEL pin it as the Jev
+# (decision) endpoint; without enterprise mode classification defaults to
+# off, so the custom endpoint must be picked once in Settings for Clef to
+# answer. The router has no API key.
 {
   config,
   pkgs,
@@ -61,11 +60,10 @@ let
         };
       };
       # SearXNG is not one of OpenCode's built-in websearch providers; the
-      # plugin registers it and reads SEARXNG_URL from the environment. The
-      # integrations catalog is hidden in enterprise mode, so the plugin is
-      # named here instead of installed from it. A provider set in config
-      # also skips the first-use consent prompt, and the permission rule
-      # keeps searches from stopping for an ask.
+      # plugin registers it and reads SEARXNG_URL from the environment. It is
+      # named here instead of installed from the integrations catalog, and a
+      # provider set in config also skips the first-use consent prompt; the
+      # permission rule keeps searches from stopping for an ask.
       plugins = [ "@openchamber/opencode-search-providers" ];
       websearch.provider = "searxng";
       permissions = [
@@ -162,14 +160,18 @@ in
       XDG_STATE_HOME = "${stateDir}/.local/state";
       OPENCHAMBER_DATA_DIR = "${stateDir}/.config/openchamber";
       OPENCODE_CONFIG = "${opencodeConfig}";
-      OPENCHAMBER_ENTERPRISE_MODE = "1";
-      OPENCHAMBER_RELAY_HOST = "off";
+      # Enterprise mode is off so the private relay is available and devices
+      # can pair for "Anywhere" access. DO_NOT_TRACK keeps the update check
+      # anonymous (no install id) now that enterprise mode no longer blocks it.
+      DO_NOT_TRACK = "1";
       # Clef from configurations/common/ai-stack.nix answers the router's
       # /v1/systemone, the System One API OpenChamber's classification
-      # requests speak. Enterprise mode allows this endpoint as the only Jev
-      # source and selects it by default. The model id must be the router
-      # preset name; the jev-latest default is not one here. The router has
-      # no API key, so OPENCHAMBER_JEV_API_KEY stays unset.
+      # requests speak. The pin still resolves outside enterprise mode, but
+      # there classification is off by default: pick the custom endpoint once
+      # in Settings -> Classification providers and the choice sticks. The
+      # model id must be the router preset name; the jev-latest default is
+      # not one here. The router has no API key, so OPENCHAMBER_JEV_API_KEY
+      # stays unset.
       OPENCHAMBER_JEV_URL = "http://127.0.0.1:8080/v1/systemone";
       OPENCHAMBER_JEV_MODEL = "Clef";
       # The search plugin reads this for the SearXNG server URL. That
