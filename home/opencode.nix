@@ -31,10 +31,11 @@
         # v2 package id for the npm package @ai-sdk/openai-compatible.
         package = "aisdk:@ai-sdk/openai-compatible";
         settings.baseURL = "http://cyclops.local:8080/v1";
-        models."Inkling-2-Mini" = {
-          name = "Inkling-2-Mini";
-          # Preset ctx-size. OpenCode's default window is smaller.
-          limit.context = 1048576;
+        models."Qwen4-35B-A3B" = {
+          name = "Qwen4-35B-A3B";
+          # Preset ctx-size in configurations/common/ai-stack.nix.
+          # OpenCode's default window is smaller.
+          limit.context = 262144;
         };
       };
     };

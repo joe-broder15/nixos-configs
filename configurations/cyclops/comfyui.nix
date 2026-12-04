@@ -130,11 +130,12 @@ in
     port = comfyPort;
     # --lowvram does nothing while dynamic VRAM is on, which is the default
     # (comfy/cli_args.py enables_dynamic_vram). --reserve-vram is the knob.
-    # 56 GB left for the other GPU users: the llama.cpp resident set is about
-    # 22.9 GiB of weights (Inkling IQ4_NL + projector + Qwen3-Embedding-4B +
-    # Qwen3-TTS Q8_0 + projector) plus KV. Inkling's preset ctx is 524288.
-    # A rough q8_0 KV for its global layers is around 6 GiB, and the embedding
-    # and Qwen3-TTS caches are smaller. The llama fit-target keeps 4 GiB.
+    # 56 GB left for the other GPU users. The llama.cpp resident set is the
+    # Qwen4-35B-A3B Q4_K_M file plus its BF16 projector, Qwen3-Embedding-4B,
+    # and Kokoro, about 38.6 GiB of weights. Qwen4's preset ctx is 262144.
+    # Its q8_0 full-attention and indexer caches plus the linear state are
+    # about 3.57 GiB, and the embedding cache is about 2.99 GiB. The llama
+    # fit-target keeps 4 GiB.
     # --disable-mmap avoids the gfx1151 mmap stall above 64 GiB.
     # --cache-none drops weights after a run so they are not held next to
     # llama.cpp. --use-pytorch-cross-attention is PyTorch SDPA.
@@ -188,7 +189,7 @@ in
       # GTT is system RAM, so the cgroup counts PyTorch's GPU allocations.
       # 48G is the backstop matching --reserve-vram 56 against a 105 GiB GTT.
       # A later video model that needs more than this has to raise MemoryMax,
-      # lower --reserve-vram, and not run beside Inkling's 524288-token cache.
+      # lower --reserve-vram, and not run beside Qwen4-35B-A3B's 262144-token cache.
       MemoryMax = "48G";
       MemorySwapMax = "0";
       OOMScoreAdjust = 500;
