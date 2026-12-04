@@ -103,7 +103,7 @@ On port 8080 the router picks the model from the `model` field. A transcription 
 | --- | --- | --- |
 | Chat | `Qwen4-35B-A3B` | `POST /v1/chat/completions` (images via its Q8_0 projector) |
 | Embeddings | `Qwen3-Embedding-4B` | `POST /v1/embeddings` (`pooling = last`) |
-| Decisions | `Clef` | `POST /v1/systemone` (not a chat model; images via its Q8_0 projector) |
+| Decisions | `Clef` | `POST /v1/systemone` (Clef-Flash weights; not a chat model; images via its Q8_0 projector) |
 | Speech to text | `Qwen3-ASR-1.7B` | `POST /v1/audio/transcriptions` (Q8_0 audio projector; `response_format` `json`) |
 | Speech | `Kokoro-82M` | `POST /v1/audio/speech` (voice `af_heart`, `response_format` `wav` or `pcm`) |
 
@@ -111,11 +111,11 @@ Open WebUI's microphone posts multipart audio to the router at `http://127.0.0.1
 
 Open WebUI 0.13.4 web search uses this pin's names: `ENABLE_WEB_SEARCH`, `WEB_SEARCH_ENGINE=searxng`, and `SEARXNG_QUERY_URL`. The query URL is `http://127.0.0.1:8888/search?q=<query>`. SearXNG answers `html` and `json`. The rate limiter is off, and there is no local Redis or Valkey. `SEARXNG_SECRET` is rendered from sops key `searxng/secret` in `secrets/common.yaml`. New chats start with the web search toggle on: `DEFAULT_MODEL_METADATA` sets `defaultFeatureIds` to `web_search`. `ENABLE_PERSISTENT_CONFIG` is `False`, so a saved row in Open WebUI's database does not override that.
 
-Each llama.cpp preset sets that model's context. Clef, Qwen3-Embedding-4B, Kokoro, and Qwen3-ASR use the GGUF context length. Qwen4-35B-A3B's GGUF context length is 1048576; the preset sets `ctx-size` to 524288. Qwen4's section sets `cache-ram=0`. b12973 still copies slot state in `prompt_save`, which is the path that aborted on Vulkan in v1.1.0. With the cache off, that copy does not run, and the slot still reuses its own KV prefix. Clef has no KV cache, so `ctx-size`, `batch-size`, and `ubatch-size` are all 262144. Qwen3-Embedding-4B is 40960, and its ubatch stays 8192. Qwen4 and Qwen3-Embedding-4B store K and V as q8_0. Kokoro is 512, with the batch and the ubatch at 512. Qwen3-ASR-1.7B is 65536, the `qwen3vl.context_length` value in `Qwen3-ASR-1.7B-Q8_0.gguf`. That file has no `rope.scaling` key. `Qwen/Qwen3-ASR-1.7B` `config.json` sets `text_config.max_position_embeddings` to 65536. K and V for that preset are `q8_0`, and `flash-attn` is `on`. The chat default and the task model in Open WebUI are `Qwen4-35B-A3B`. Qwen4 loads the Q8_0 projector. Clef and Qwen3-ASR each load the Q8_0 projector from their own repo. The embedding model stays text-only. The GGUF metadata sets thinking-mode sampling (`temp` 1.0, `top_p` 0.95, `top_k` 20). The preset does not override it.
+Each llama.cpp preset sets that model's context. Clef, Qwen3-Embedding-4B, Kokoro, and Qwen3-ASR use the GGUF context length. Qwen4-35B-A3B's GGUF context length is 1048576; the preset sets `ctx-size` to 524288. Qwen4's section sets `cache-ram=0`. b12973 still copies slot state in `prompt_save`, which is the path that aborted on Vulkan in v1.1.0. With the cache off, that copy does not run, and the slot still reuses its own KV prefix. Clef has no KV cache and its decision prompt cannot be chunked, so the prompt has to fit one ubatch; `ctx-size` stays at the GGUF's 262144, while `batch-size` and `ubatch-size` are 4096 — a 262144-token ubatch makes the compute graph reserve about 4.75 TiB and the child fails to load. Qwen3-Embedding-4B is 40960, and its ubatch stays 8192. Qwen4 and Qwen3-Embedding-4B store K and V as q8_0. Kokoro is 512, with the batch and the ubatch at 512. Qwen3-ASR-1.7B is 65536, the `qwen3vl.context_length` value in `Qwen3-ASR-1.7B-Q8_0.gguf`. That file has no `rope.scaling` key. `Qwen/Qwen3-ASR-1.7B` `config.json` sets `text_config.max_position_embeddings` to 65536. K and V for that preset are `q8_0`, and `flash-attn` is `on`. The chat default and the task model in Open WebUI are `Qwen4-35B-A3B`. Qwen4 loads the Q8_0 projector. Clef loads the Clef-Flash Q8_0 projector fetched at build time; Qwen3-ASR loads its Q8_0 projector on first use. The embedding model stays text-only. The GGUF metadata sets thinking-mode sampling (`temp` 1.0, `top_p` 0.95, `top_k` 20). The preset does not override it.
 
 ### Weights
 
-llama-server downloads each router model on first use. The preset sets `hf-repo` and `hf-file`. Each projector is an `mmproj-url`. Qwen4's `hf-file` is the first of three shards. b12973 downloads the other two with it, and the loader opens the set from that first shard. The NixOS module sets `LLAMA_CACHE=/var/cache/llama-cpp`. llama.cpp b12973 follows the repository `main` branch. `--hf-repo` accepts `<user>/<model>[:quant]`. The text after `:` is a quant name, not a git commit. The cache checks the HTTP ETag. It does not check a sha256. The bytes are not in the Nix store. The preset's `[*]` section sets `dedup-cache-models`, so a cached model is omitted from `GET /models` when a preset names the same file. A split is one cache row, the first shard, which is the file the preset names. The preset section name stays the model id. About 56.6 GiB of files (60752051840 bytes):
+llama-server downloads each router model on first use, except Clef: its weights are fetched at build time by sha256-pinned `fetchurl` derivations in `configurations/common/ai-stack.nix`, and the preset names the store paths with `model` and `mmproj`, so the first Clef call only waits for the model to load, not for ~7 GB to download. The other presets set `hf-repo` and `hf-file`. Each projector is an `mmproj-url`. Qwen4's `hf-file` is the first of three shards. b12973 downloads the other two with it, and the loader opens the set from that first shard. The NixOS module sets `LLAMA_CACHE=/var/cache/llama-cpp`. llama.cpp b12973 follows the repository `main` branch. `--hf-repo` accepts `<user>/<model>[:quant]`. The text after `:` is a quant name, not a git commit. The cache checks the HTTP ETag. It does not check a sha256. The bytes are not in the Nix store, except for the two Clef-Flash files, which are. The preset's `[*]` section sets `dedup-cache-models`, so a cached model is omitted from `GET /models` when a preset names the same file. A split is one cache row, the first shard, which is the file the preset names. The preset section name stays the model id. About 44.6 GiB of files (47939679840 bytes):
 
 | Role | Repo | File | Bytes |
 | --- | --- | --- | --- |
@@ -123,8 +123,8 @@ llama-server downloads each router model on first use. The preset sets `hf-repo`
 | Chat | `ggml-org/Qwen4-35B-A3B-GGUF` | `Qwen4-35B-A3B-Q4_K_M-00002-of-00003.gguf` | 27989660224 |
 | Chat | `ggml-org/Qwen4-35B-A3B-GGUF` | `Qwen4-35B-A3B-Q4_K_M-00003-of-00003.gguf` | 4897230240 |
 | Qwen4 vision | `ggml-org/Qwen4-35B-A3B-GGUF` | `mmproj-Qwen4-35B-A3B-Q8_0.gguf` | 614194208 |
-| Decisions | `ggml-org/Clef-GGUF` | `Clef-Q4_K_M.gguf` | 19540136096 |
-| Clef vision | `ggml-org/Clef-GGUF` | `mmproj-Clef-Q8_0.gguf` | 629247456 |
+| Decisions | `ggml-org/Clef-Flash-GGUF` | `Clef-Flash-Q4_K_M.gguf` | 6732781824 |
+| Clef vision | `ggml-org/Clef-Flash-GGUF` | `mmproj-Clef-Flash-Q8_0.gguf` | 624229728 |
 | Embeddings | `Qwen/Qwen3-Embedding-4B-GGUF` | `Qwen3-Embedding-4B-Q8_0.gguf` | 4279660224 |
 | Speech to text | `ggml-org/Qwen3-ASR-1.7B-GGUF` | `Qwen3-ASR-1.7B-Q8_0.gguf` | 2165035232 |
 | Qwen3-ASR audio | `ggml-org/Qwen3-ASR-1.7B-GGUF` | `mmproj-Qwen3-ASR-1.7B-Q8_0.gguf` | 355709376 |
@@ -142,7 +142,7 @@ Kokoro's llama.cpp conversion is published as F32 plus an F16 mmproj. The voices
 | Weights | Bytes | About |
 | --- | --- | --- |
 | Qwen4-35B-A3B + projector + Qwen3-Embedding-4B + Kokoro + projector | 38061923680 | 35.4 GiB |
-| Clef + projector | 20169383552 | 18.8 GiB |
+| Clef-Flash + projector | 7357011552 | 6.85 GiB |
 | Qwen3-ASR-1.7B + projector | 2520744608 | 2.35 GiB (about 2.5 GB) |
 
 The first row is the set that stays loaded when those three are the most recent. A request for Clef or Qwen3-ASR-1.7B unloads the least recently used idle model in that set, then loads the requested weights. Plex and qBittorrent keep using the rest. The on-disk total is about 56.6 GiB because only three presets are loaded at once.
