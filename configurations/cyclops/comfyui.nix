@@ -132,9 +132,9 @@ in
     # (comfy/cli_args.py enables_dynamic_vram). --reserve-vram is the knob.
     # 56 GB left for the other GPU users. The llama.cpp resident set is the
     # Qwen4-35B-A3B Q4_K_M file plus its BF16 projector, Qwen3-Embedding-4B,
-    # and Kokoro, about 38.6 GiB of weights. Qwen4's preset ctx is 262144.
+    # and Kokoro, about 38.6 GiB of weights. Qwen4's preset ctx is 524288.
     # Its q8_0 full-attention and indexer caches plus the linear state are
-    # about 3.57 GiB, and the embedding cache is about 2.99 GiB. The llama
+    # about 6.89 GiB, and the embedding cache is about 2.99 GiB. The llama
     # fit-target keeps 4 GiB.
     # --disable-mmap avoids the gfx1151 mmap stall above 64 GiB.
     # --cache-none drops weights after a run so they are not held next to
@@ -189,7 +189,7 @@ in
       # GTT is system RAM, so the cgroup counts PyTorch's GPU allocations.
       # 48G is the backstop matching --reserve-vram 56 against a 105 GiB GTT.
       # A later video model that needs more than this has to raise MemoryMax,
-      # lower --reserve-vram, and not run beside Qwen4-35B-A3B's 262144-token cache.
+      # lower --reserve-vram, and not run beside Qwen4-35B-A3B's 524288-token cache.
       MemoryMax = "48G";
       MemorySwapMax = "0";
       OOMScoreAdjust = 500;

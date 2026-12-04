@@ -131,13 +131,15 @@ let
       # 30 of 40 layers are Gated DeltaNet (fixed F32 state). The other 10
       # are full attention (2 KV heads, head dim 256) plus a QSA indexer
       # key cache (1 head, 128 * 2). q8_0 is 34 bytes per 32 values.
-      # At 262144 that attention cache plus 4 sequences of linear state is
-      # 3829792768 bytes. An explicit ctx-size is not reduced by --fit.
+      # At 524288 that attention cache plus 4 sequences of linear state is
+      # 7394951168 bytes. The reserved compute graph is one ubatch (512),
+      # not this context: flash attention and QSA do not build an n_ctx
+      # score matrix. An explicit ctx-size is not reduced by --fit.
       # The child server still uses llama.cpp's auto slot count: n_parallel
       # -1 becomes 4 slots with kv-unified, one shared KV pool of this size.
       # The GGUF already stores the thinking-mode sampling metadata
       # (temp 1.0, top_p 0.95, top_k 20). This preset does not override it.
-      ctx-size = 262144;
+      ctx-size = 524288;
       # q8_0 V requires Flash Attention. flash-attn is already on.
       # Head dim 256 divides the q8_0 block size of 32.
       cache-type-k = "q8_0";

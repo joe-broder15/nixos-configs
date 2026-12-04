@@ -35,7 +35,7 @@
           name = "Qwen4-35B-A3B";
           # Preset ctx-size in configurations/common/ai-stack.nix.
           # OpenCode's default window is smaller.
-          limit.context = 262144;
+          limit.context = 524288;
         };
       };
     };
