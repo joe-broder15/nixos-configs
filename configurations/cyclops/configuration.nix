@@ -10,6 +10,7 @@
     })
     ../common/ai-stack.nix
     ./comfyui.nix
+    ./openchamber.nix
   ];
 
   networking.hostName = "cyclops";
