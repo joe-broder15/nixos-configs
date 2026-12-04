@@ -21,6 +21,16 @@
     # Not followed to nixpkgs: unstable removed it on 2026-11-03. This pin
     # does not move on a normal flake update.
     nixpkgs-brave.url = "github:NixOS/nixpkgs/a322c65bf7233456788a9ebf03bc067db7dc090a";
+    # Official OpenChamber server and NixOS module. Tag v2.8.2 is c7e4188.
+    # Follows nixpkgs: this pin and OpenChamber's own nixpkgs both ship bun
+    # 1.4.4 from the same upstream tarball (sha256-4ERutVmVdy65iUvrrppr42jZhai5Jx7hJEhvmUbu3XY=).
+    # That is the bun that applies the @tanstack/virtual-core 3.19.11 patch
+    # in the right place. The tag's OpenCode node_modules fixed-output hash
+    # was recorded against that same bun, so the follow does not change it.
+    openchamber = {
+      url = "github:openchamber/openchamber/v2.8.2";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -29,6 +39,7 @@
       home-manager,
       sops-nix,
       grok-bot,
+      openchamber,
       ...
     }:
     let
@@ -71,6 +82,9 @@
         }:
         nixpkgs.lib.nixosSystem {
           inherit system;
+          specialArgs = {
+            inherit openchamber;
+          };
           modules = [
             hardware
             software

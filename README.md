@@ -95,7 +95,7 @@ llama.cpp listens on `0.0.0.0:8080` in router mode with `models-max = 3`, so Qwe
 
 ComfyUI is `configurations/cyclops/comfyui.nix`. nginx proxies that hostname to `127.0.0.1:8188`. Port 8188 is not in `allowedTCPPorts`. The machine is `cyclops.local` (`192.168.1.184` in `configurations/common/hosts.nix`). State is `/var/lib/comfyui` (`models`, `custom_nodes`, `input`, `output`, `user`). Qwen3-TTS weights download on first use into `/var/lib/comfyui/models/qwen-tts`. Video checkpoints go in `/var/lib/comfyui/models` on the root disk.
 
-OpenChamber is `configurations/cyclops/openchamber.nix`. nginx proxies that hostname to `127.0.0.1:3000`. Port 3000 is not in `allowedTCPPorts`. State is `/var/lib/openchamber`. The UI password is sops key `openchamber/ui_password` in `secrets/common.yaml`. The managed OpenCode server is this nixpkgs' `pkgs.opencode` (2.4.1) and uses llama.cpp at `http://127.0.0.1:8080/v1` with model `Qwen4-35B-A3B`.
+OpenChamber is `configurations/cyclops/openchamber.nix`. nginx proxies that hostname to `127.0.0.1:3000`. Port 3000 is not in `allowedTCPPorts`. State is `/var/lib/openchamber`. The UI password is sops key `openchamber/ui_password` in `secrets/common.yaml`. The package is the official OpenChamber flake (`github:openchamber/openchamber/v2.8.2`), which bundles OpenCode 2.4.3. That CLI reads `OPENCODE_CONFIG` and uses llama.cpp at `http://127.0.0.1:8080/v1` with model `Qwen4-35B-A3B` and `limit.context` 524288.
 
 On port 8080 the router picks the model from the `model` field. A transcription request is multipart form data. The router reads the `model` field and forwards the file to that preset.
 

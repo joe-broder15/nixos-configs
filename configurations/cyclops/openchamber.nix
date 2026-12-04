@@ -1,20 +1,23 @@
 # OpenChamber on cyclops, in front of nginx the same way Open WebUI and ComfyUI are.
 # Imported by configurations/cyclops/configuration.nix only.
 #
-# connoralydon/openchamber-nix is a fork of openchamber/openchamber (both MIT).
-# This pin is 344c455, "Preserve Nix integration on OpenChamber 2.7.3". The
-# flake's nixosModules.openchamber is nix/modules/openchamber.nix. Importing
-# that file from a pinned fetchFromGitHub does not add a flake input.
+# The package and the service module come from the official OpenChamber flake
+# (github:openchamber/openchamber/v2.8.2, passed in as the openchamber
+# specialArg). packages.${system}.openchamber bundles OpenCode 2.4.3 and
+# starts that CLI itself. nixosModules.openchamber is the service: loopback
+# bind, a dynamic or named user, and the UI password through LoadCredential.
+# This host keeps the named openchamber user and /var/lib/openchamber.
 #
-# The web package's bun dependency hash was recorded with the fork's nixpkgs
-# pin (1559d3da). The build uses that nixpkgs for bun and Node 24 so the hash
-# still matches. The OpenCode process is pkgs.opencode from this flake's
-# nixpkgs (2.4.1), the same package home/opencode.nix uses. OpenChamber 2.7.3
-# requires OpenCode >= 2.2.4 and does not ship its own OpenCode binary.
+# OpenCode 2.4.3 still reads OPENCODE_CONFIG (packages/cli/src/server-process.ts
+# passes it as config.file) and still accepts providers.<id>.package,
+# settings.baseURL, and models.<id>.limit.context. OpenChamber's managed
+# spawn keeps that file and adds plugins through OPENCODE_CONFIG_CONTENT,
+# which does not replace the provider entry.
 {
   config,
   pkgs,
   baseDomain,
+  openchamber,
   ...
 }:
 
@@ -25,33 +28,10 @@ let
   # context_length is 1048576. The running preset uses half of that.
   modelContext = 524288;
   modelId = "Qwen4-35B-A3B";
+  system = pkgs.stdenv.hostPlatform.system;
 
-  openchamberRev = "344c455d15c5c18e551f7aa7bcd90eadc6742b50";
-  # builtins.fetchTarball, not pkgs.fetchFromGitHub: this path is imported
-  # below, and an import that needs pkgs recurses through config.
-  openchamberSrc = builtins.fetchTarball {
-    url = "https://github.com/connoralydon/openchamber-nix/archive/${openchamberRev}.tar.gz";
-    sha256 = "sha256-lAWqdqKrg3gT/LghrIL8Pt6/jhahM8Js6HJOtRrAivw=";
-  };
-
-  # Fork flake.lock nixpkgs. bun and nodejs_24 from here are what the
-  # published bunDeps output hash was computed with.
-  openchamberNixpkgs = import (pkgs.fetchFromGitHub {
-    owner = "NixOS";
-    repo = "nixpkgs";
-    rev = "1559d3daa3ecc813a650b79375ea61b8746";
-    hash = "sha256-LQy14TZp77TwbQf40gg1V3jo8FwJG0jGDkAH+zRHqg8=";
-  }) { system = pkgs.stdenv.hostPlatform.system; };
-
-  openchamberPackage = openchamberNixpkgs.callPackage (
-    openchamberSrc + "/nix/packages/openchamber-web.nix"
-  ) { };
-
-  # OpenCode 2.4.1 does not list models for a generic OpenAI-compatible
-  # provider. OpenChamber can still GET {baseURL}/models, which is the
-  # router's /v1/models. The declared id is the preset name from the
-  # in-progress rename. Until that lands, the router still advertises the
-  # previous preset id, and a chat with this id does not resolve.
+  # The preset section name is the id GET /v1/models keeps. limit.context is
+  # the preset ctx-size; OpenCode's default window is smaller.
   opencodeConfig = pkgs.writeText "openchamber-opencode.json" (
     builtins.toJSON {
       "$schema" = "https://opencode.ai/config.json";
@@ -95,7 +75,32 @@ let
   };
 in
 {
-  imports = [ (openchamberSrc + "/nix/modules/openchamber.nix") ];
+  imports = [ openchamber.nixosModules.openchamber ];
+
+  # The official module runs as this user when services.openchamber.user is
+  # set. It does not create the account. Home stays the state directory, so
+  # HOME and the default data dir remain /var/lib/openchamber.
+  users.groups.openchamber = { };
+  users.users.openchamber = {
+    isSystemUser = true;
+    group = "openchamber";
+    home = stateDir;
+    createHome = true;
+  };
+
+  systemd.tmpfiles.rules = [
+    "d ${stateDir} 0750 openchamber openchamber -"
+    "d ${stateDir}/.config 0750 openchamber openchamber -"
+    "d ${stateDir}/.config/openchamber 0750 openchamber openchamber -"
+    "d ${stateDir}/.config/opencode 0750 openchamber openchamber -"
+    "d ${stateDir}/.local 0750 openchamber openchamber -"
+    "d ${stateDir}/.local/share 0750 openchamber openchamber -"
+    "d ${stateDir}/.local/share/opencode 0750 openchamber openchamber -"
+    "d ${stateDir}/.local/state 0750 openchamber openchamber -"
+    "d ${stateDir}/.local/state/opencode 0750 openchamber openchamber -"
+    "d ${stateDir}/.ssh 0700 openchamber openchamber -"
+    "d ${stateDir}/workspaces 0750 openchamber openchamber -"
+  ];
 
   # 443 is open for the other vhosts. With no UI password, OpenChamber's
   # auth middleware allows every request. The password is loaded through
@@ -106,38 +111,33 @@ in
 
   services.openchamber = {
     enable = true;
-    package = openchamberPackage;
-    stateDir = stateDir;
+    package = openchamber.packages.${system}.openchamber;
+    user = "openchamber";
     host = "127.0.0.1";
     port = openchamberPort;
     openFirewall = false;
-    passwordFile = config.sops.secrets."openchamber/ui_password".path;
-    # Update checks POST an install id to api.openchamber.dev. Enterprise
-    # mode leaves that id out, and it refuses Cloudflare tunnels and the
-    # public relay unless a relay URL is pinned. Loopback bind is still
-    # allowed. The llama.cpp provider is in the OpenCode file, so the
-    # blocked "connect a provider" routes are unused.
-    extraEnvironment = {
-      OPENCODE_CONFIG = "${opencodeConfig}";
-      OPENCHAMBER_ENTERPRISE_MODE = "1";
-      OPENCHAMBER_RELAY_HOST = "off";
-    };
-    opencode = {
-      enable = true;
-      package = pkgs.opencode;
-      host = "127.0.0.1";
-      extraEnvironment.OPENCODE_CONFIG = "${opencodeConfig}";
-    };
+    uiPasswordFile = config.sops.secrets."openchamber/ui_password".path;
   };
 
-  systemd.services.openchamber.serviceConfig = hardenedService;
-
-  systemd.services.openchamber-opencode = {
+  systemd.services.openchamber = {
     after = [
       "network-online.target"
       "llama-cpp.service"
     ];
-    serviceConfig = hardenedService;
+    wants = [ "network-online.target" ];
+    environment = {
+      XDG_CONFIG_HOME = "${stateDir}/.config";
+      XDG_DATA_HOME = "${stateDir}/.local/share";
+      XDG_STATE_HOME = "${stateDir}/.local/state";
+      OPENCHAMBER_DATA_DIR = "${stateDir}/.config/openchamber";
+      OPENCODE_CONFIG = "${opencodeConfig}";
+      OPENCHAMBER_ENTERPRISE_MODE = "1";
+      OPENCHAMBER_RELAY_HOST = "off";
+      SHELL = "${pkgs.bashInteractive}/bin/bash";
+    };
+    serviceConfig = hardenedService // {
+      WorkingDirectory = "${stateDir}/workspaces";
+    };
   };
 
   # 3000 is not in allowedTCPPorts. Loopback is already trusted, which is
