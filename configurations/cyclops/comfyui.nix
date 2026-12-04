@@ -1,6 +1,13 @@
 # ComfyUI on cyclops, in front of nginx the same way Open WebUI is.
 # Imported by configurations/cyclops/configuration.nix only.
 #
+# ComfyUI-Manager rides along: --enable-manager loads nixpkgs'
+# python3Packages.comfyui-manager from the ROCm Python env, the shape the
+# nixpkgs module's extraPackages example documents. What Manager installs at
+# runtime stays out of Nix (custom nodes clone into the writable custom_nodes
+# dir, models into models/); pin anything worth keeping the way
+# ComfyUI-Qwen-TTS is pinned below.
+#
 # nixpkgs at this flake's pin already has pkgs.comfyui 0.45.4 and
 # services.comfyui (nixos/modules/services/misc/comfyui.nix). That module
 # binds 127.0.0.1, keeps state in /var/lib/comfyui, and passes extra Python
@@ -154,7 +161,17 @@ in
       "--cache-none"
       "--reserve-vram"
       "81"
+      # ComfyUI 0.45.4 loads the comfyui_manager Python package (extraPackages
+      # below) and serves the Manager UI. The package is the intended shape:
+      # Manager 4.2 disables a legacy git clone under custom_nodes itself when
+      # this flag is on. Nodes installed from the UI clone into the writable
+      # custom_nodes dir; their pip dependencies cannot land in the read-only
+      # store env, so those belong in extraPackages.
+      "--enable-manager"
     ];
+    # comfyui-manager is nixpkgs' Python packaging of ComfyUI-Manager (4.2 at
+    # this pin), with its own dependencies (GitPython, PyGithub, typer, rich,
+    # toml, chardet, uv, ...) declared in the derivation.
     extraPackages =
       ps:
       with ps;
@@ -164,6 +181,7 @@ in
         soundfile
         accelerate
         onnxruntime
+        comfyui-manager
       ]
       ++ [ pySox ];
   };
@@ -175,8 +193,11 @@ in
   systemd.services.comfyui = {
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
+    # git: ComfyUI-Manager clones and updates custom nodes at runtime, and
+    # its GitPython backend shells out to the git binary.
     path = [
       pkgs.sox
+      pkgs.git
       rocmPkgs.rocmPackages.rocminfo
     ];
     environment = {
