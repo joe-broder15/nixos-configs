@@ -5,8 +5,9 @@
 # Weights stay out of the Nix store. llama-server downloads each router
 # model from Hugging Face into LLAMA_CACHE (the NixOS module sets that to
 # /var/cache/llama-cpp). The preset names the file with hf-file and the
-# projector with mmproj-url. llama.cpp 1.1.0 follows the main branch; the
-# repo spec has no commit. Speech to text is the Qwen3-ASR-1.7B preset on
+# projector with mmproj-url. The server is the b12973 override below.
+# Hugging Face downloads still follow the repo's main branch; the repo spec
+# has no commit. Speech to text is the Qwen3-ASR-1.7B preset on
 # this same router. Text to speech is the Kokoro-82M preset. Its voices
 # are in the mmproj, so Open WebUI sends a voice name and no speaker clip.
 #
@@ -40,15 +41,46 @@ let
   # amdttm is the Instinct DKMS module and is ignored on Strix Halo.
   gpuPages = 105 * 1024 * 1024 * 1024 / 4096;
 
-  # nixpkgs llama-cpp 1.1.0 is ggml-org/llama.cpp v1.1.0, which has
-  # inkling2_loop, clef, and Kokoro. Vulkan is the Strix Halo path.
-  llamaPkg = pkgs.llama-cpp-vulkan;
-  # That package (build 12359) ships without embedded UI assets, so GET / is
-  # llama-server's JSON 404. Serve the matching prebuilt Llama Chat. Bump the
-  # tag if a flake update changes LLAMA_BUILD_NUMBER in the package.
+  # TEMPORARY, remove when nixpkgs packages llama.cpp >= b12969
+  # (ggml-org/llama.cpp#33626). nixpkgs llama-cpp 1.1.0 is tag v1.1.0,
+  # commit 171527522610996f5f0acf12334e185156ca8f44, build 12359. That
+  # build throws "unknown pre-tokenizer type: 'qwen4'" while loading this
+  # GGUF (tokenizer.ggml.pre = qwen4) and its converter does not register
+  # Qwen4MoeForConditionalGeneration. b12973 is the newest ggml-org build
+  # tag that contains that pull request.
+  #
+  # Only cyclops imports this module, so only cyclops' router uses the
+  # override. homelab-proxmox, thinkpad, and desktop keep nixpkgs llama.cpp.
+  # Vulkan is the Strix Halo path. The nixpkgs package bakes the build
+  # number into preConfigure and the LLAMA_BUILD_* cmake flags, and those
+  # do not follow version, so both are rewritten here. There are no patches.
+  llamaCppRev = "59b716523f1ba73be12a9f0f51eb4c072b7fa523";
+  llamaCppBuild = "12973";
+  llamaPkg = pkgs.llama-cpp-vulkan.overrideAttrs (old: {
+    version = "b${llamaCppBuild}";
+    src = pkgs.fetchFromGitHub {
+      owner = "ggml-org";
+      repo = "llama.cpp";
+      rev = llamaCppRev;
+      hash = "sha256-sgTY3x8G5wCiMdUd33k+OYpYAS4Z6Z3jnHBx0GTHZrc=";
+    };
+    npmDepsHash = "sha256-QtlMC9hCg/FG6oy5r5vwZKudJuLi1VoBuWnwHT86uEI=";
+    preConfigure = lib.replaceStrings [ "LLAMA_BUILD_NUMBER=12359" ] [ "LLAMA_BUILD_NUMBER=${llamaCppBuild}" ] old.preConfigure;
+    cmakeFlags = map (
+      flag:
+      if lib.hasInfix "LLAMA_BUILD_NUMBER" flag then
+        "-DLLAMA_BUILD_NUMBER=${llamaCppBuild}"
+      else if lib.hasInfix "LLAMA_BUILD_COMMIT" flag then
+        "-DLLAMA_BUILD_COMMIT=${lib.substring 0 7 llamaCppRev}"
+      else
+        flag
+    ) old.cmakeFlags;
+  });
+  # That package ships without embedded UI assets, so GET / is
+  # llama-server's JSON 404. Serve the prebuilt Llama Chat for this build.
   llamaUi = pkgs.fetchzip {
-    url = "https://huggingface.co/buckets/ggml-org/llama-ui/resolve/b12359/dist.tar.gz";
-    hash = "sha256-Zs9zXIYP2/r4vJQWoKokbRsLj3FfOKmdPn4LK8/Qaes=";
+    url = "https://huggingface.co/buckets/ggml-org/llama-ui/resolve/b${llamaCppBuild}/dist.tar.gz";
+    hash = "sha256-829CdaI9hlP+GGahqomBjIaGwLfKP+p/QPzirou2qpw=";
     stripRoot = false;
   };
   # Router children inherit nothing we don't want them to share, so context
@@ -64,9 +96,9 @@ let
   # Router mode lists three sources (server_models::load_models). This host
   # sets no --models-dir. The other two are this file and the Hugging Face
   # cache at LLAMA_CACHE. load_from_cache names each cached GGUF
-  # "<user>/<repo>:<quant>". A section name such as Inkling-2-Mini does not
-  # match that, so both rows stay. Llama Chat shows "Inkling-2-Mini" and
-  # "ggml-org/Inkling-2-Mini" with tag IQ4_NL.
+  # "<user>/<repo>:<quant>". A section name such as Qwen4-35B-A3B does not
+  # match that, so both rows stay. Llama Chat shows "Qwen4-35B-A3B" and
+  # "ggml-org/Qwen4-35B-A3B" with tag Q4_K_M.
   #
   # dedup-cache-models is a preset key, not a llama-server flag
   # (is_preset_only, added only by common_params_add_preset_options).
@@ -80,34 +112,36 @@ let
     };
     # hf-file selects the weight name. The colon tag on hf-repo is a quant
     # name, not a git commit, so these lines follow the repo's main branch.
-    # mmproj-url names the Q8_0 projector. Auto-download would pick the
-    # closest quant instead, and this repo also publishes a BF16 projector.
-    "Inkling-2-Mini" = gpu // {
-      hf-repo = "ggml-org/Inkling-2-Mini-GGUF";
-      hf-file = "Inkling-2-Mini-IQ4_NL.gguf";
-      mmproj-url = "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/main/mmproj-Inkling-2-Mini-Q8_0.gguf";
-      # Chat template. The Q8_0 projector is what accepts images.
+    # mmproj-url names the BF16 projector. This repo publishes no Q8 mmproj.
+    # Auto-download would not select a file we have not named.
+    "Qwen4-35B-A3B" = gpu // {
+      hf-repo = "ggml-org/Qwen4-35B-A3B-GGUF";
+      hf-file = "Qwen4-35B-A3B-Q4_K_M.gguf";
+      mmproj-url = "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-BF16.gguf";
+      # Chat template from the GGUF. The BF16 projector is what accepts images.
       jinja = true;
-      # RAM prompt cache. v1.1.0 server_slot::prompt_save copies slot KV
-      # through llama_context::state_seq_get_data. On Vulkan that reaches
-      # ggml_backend_tensor_get_n with a KV view whose data is NULL and
-      # aborts (ggml/src/ggml-backend.cpp). cache_idle_slots does this for
-      # every idle slot when a task starts. update_prompt_cache does it for
-      # the selected slot when f_keep is below 0.5. cache-ram 0 does not
-      # create the cache (server_context_impl::load_model). init() then
+      # RAM prompt cache. b12973 still copies slot state in prompt_save
+      # through llama_state_seq_get_data_ext. On Vulkan in v1.1.0 that
+      # reached ggml_backend_tensor_get with a KV view whose data is NULL
+      # and aborted. cache-ram 0 does not create the cache, and init then
       # disables cache-idle-slots, which requires cache-ram. The slot still
-      # reuses its own KV prefix. --no-cache-idle-slots leaves
-      # update_prompt_cache. Issue 33325 is this assert on Inkling-2-Mini
-      # with Vulkan, still open after v1.1.0. PR 25584 is unmerged.
+      # reuses its own KV prefix.
       cache-ram = 0;
-      # GGUF inkling2_loop.context_length is 1048576. rope.dimension_count
-      # is 0. There are no YaRN keys. An explicit ctx-size is not reduced
-      # by --fit. Half of the GGUF length. q8_0 KV and cache-ram=0 stay.
+      # GGUF qwen4exp.context_length is 1048576. The preset does not use it.
+      # 30 of 40 layers are Gated DeltaNet (fixed F32 state). The other 10
+      # are full attention (2 KV heads, head dim 256) plus a QSA indexer
+      # key cache (1 head, 128 * 2). q8_0 is 34 bytes per 32 values.
+      # At 524288 that attention cache plus 4 sequences of linear state is
+      # 7394951168 bytes. The reserved compute graph is one ubatch (512),
+      # not this context: flash attention and QSA do not build an n_ctx
+      # score matrix. An explicit ctx-size is not reduced by --fit.
       # The child server still uses llama.cpp's auto slot count: n_parallel
       # -1 becomes 4 slots with kv-unified, one shared KV pool of this size.
+      # The GGUF already stores the thinking-mode sampling metadata
+      # (temp 1.0, top_p 0.95, top_k 20). This preset does not override it.
       ctx-size = 524288;
       # q8_0 V requires Flash Attention. flash-attn is already on.
-      # Head dim 128 divides the q8_0 block size of 32.
+      # Head dim 256 divides the q8_0 block size of 32.
       cache-type-k = "q8_0";
       cache-type-v = "q8_0";
     };
@@ -135,7 +169,7 @@ let
       ctx-size = 40960;
       batch-size = 8192;
       ubatch-size = 8192;
-      # Same q8_0 KV cache as Inkling. Head dim 128 divides the block size.
+      # Same q8_0 KV cache as Qwen4-35B-A3B. Head dim 128 divides the block size.
       cache-type-k = "q8_0";
       cache-type-v = "q8_0";
     };
@@ -263,13 +297,13 @@ in
         settings = {
           host = "0.0.0.0";
           port = llamaPort;
-          # Keep Inkling (chat, with its mmproj), Qwen3-Embedding-4B, and
+          # Keep Qwen4-35B-A3B (chat, with its mmproj), Qwen3-Embedding-4B, and
           # Kokoro loaded together. Clef and Qwen3-ASR-1.7B are the other
           # presets. A request for either one unloads the idle model with the
           # oldest last_used. Speech to text waits for that load when
           # Qwen3-ASR-1.7B is not already resident.
           #
-          # llama.cpp v1.1.0 (this flake's llama-cpp) does not refuse a
+          # llama.cpp b12973 (this router's llama-cpp) does not refuse a
           # preset past models-max. server_models_sched::tick calls pick_victim
           # (tools/server/server-models-sched.cpp) and unloads the idle model
           # with the oldest last_used, which is LRU. pick_victim skips a
@@ -351,9 +385,11 @@ in
           # Nix stays the source of truth. These are ConfigVars, so a saved
           # database row would otherwise ignore later changes to this file.
           ENABLE_PERSISTENT_CONFIG = "False";
-          # Chat default. Clef, the embedding model, Kokoro, and Qwen3-ASR
-          # are also listed by the router. They are not chat models.
-          DEFAULT_MODELS = "Inkling-2-Mini";
+          # Chat default and the model used for titles and other tasks.
+          # Clef, the embedding model, Kokoro, and Qwen3-ASR are also
+          # listed by the router. They are not chat models.
+          DEFAULT_MODELS = "Qwen4-35B-A3B";
+          TASK_MODEL = "Qwen4-35B-A3B";
           # Document RAG uses the same router. Engine "openai" skips the
           # bundled sentence-transformers download.
           RAG_EMBEDDING_ENGINE = "openai";
