@@ -37,9 +37,6 @@
     protonmail-desktop
     proton-vpn
     keepassxc
-    # Electron 44.11.5+/45.4+ crash Obsidian 1.15.1 (nixpkgs#594743).
-    # Remove when the locked nixpkgs includes nixpkgs#595024.
-    (obsidian.override { electron = electron_43-bin; })
     claude-code
     grok-build
     grokBot
@@ -78,6 +75,8 @@
       "steam.desktop"
     ];
   };
+
+  programs.obsidian.enable = true;
 
   programs.git = {
     enable = true;
