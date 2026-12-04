@@ -121,6 +121,9 @@ let
       proxy_buffering off;
     '';
   };
+
+  # Pulls icons from an external CDN at render time — no local asset caching.
+  logo = name: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${name}.png";
 in
 {
   services.comfyui = {
@@ -245,7 +248,7 @@ in
       items = [
         {
           name = "ComfyUI";
-          icon = "fas fa-diagram-project";
+          logo = logo "comfyui";
           url = "https://comfyui.${baseDomain}";
         }
       ];

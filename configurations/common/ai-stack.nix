@@ -514,7 +514,7 @@ in
           items = [
             {
               name = "llama.cpp";
-              icon = "fas fa-microchip";
+              logo = "https://cdn.jsdelivr.net/gh/selfhst/icons/png/llama-cpp-light.png";
               url = "https://llama.${baseDomain}";
             }
             {
