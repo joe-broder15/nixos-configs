@@ -39,7 +39,6 @@
       home-manager,
       sops-nix,
       grok-bot,
-      openchamber,
       ...
     }:
     let
@@ -82,9 +81,6 @@
         }:
         nixpkgs.lib.nixosSystem {
           inherit system;
-          specialArgs = {
-            inherit openchamber;
-          };
           modules = [
             hardware
             software
@@ -102,6 +98,11 @@
       nixosConfigurations.cyclops = mkHost {
         software = ./configurations/cyclops/configuration.nix;
         hardware = ./hardware/cyclops.nix;
+        # No specialArgs exists on mkHost. NixOS modules cannot see flake
+        # inputs, so this is the pass-through for cyclops only.
+        modules = [
+          { _module.args.openchamber = inputs.openchamber; }
+        ];
       };
 
       nixosConfigurations.thinkpad = mkHost {

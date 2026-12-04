@@ -3,7 +3,7 @@
 #
 # The package and the service module come from the official OpenChamber flake
 # (github:openchamber/openchamber/v2.8.2, passed in as the openchamber
-# specialArg). packages.${system}.openchamber bundles OpenCode 2.4.3 and
+# module argument). packages.${system}.openchamber bundles OpenCode 2.4.3 and
 # starts that CLI itself. nixosModules.openchamber is the service: loopback
 # bind, a dynamic or named user, and the UI password through LoadCredential.
 # This host keeps the named openchamber user and /var/lib/openchamber.

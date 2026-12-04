@@ -17,7 +17,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │       └── flake-check.yml                # Runs `nix flake check` on pull requests and pushes to main.
 ├── .sops.yaml                             # SOPS creation rules and public Age recipients for encrypted files under secrets/.
 ├── README.md                              # Short repo overview, rebuild commands, and new-host bootstrap (flakes, unfree, Age keys).
-├── flake.nix                              # Defines NixOS/Home Manager outputs and imports sops-nix; grok-bot and OpenChamber v2.8.2 are inputs (OpenChamber follows nixpkgs) and Brave comes from a pinned nixpkgs; mkHost takes a software module and a hardware file as separate arguments and passes the OpenChamber flake as a specialArg.
+├── flake.nix                              # Defines NixOS/Home Manager outputs and imports sops-nix; grok-bot and OpenChamber v2.8.2 are inputs (OpenChamber follows nixpkgs) and Brave comes from a pinned nixpkgs; mkHost takes a software module and a hardware file as separate arguments. The cyclops mkHost call passes the OpenChamber flake as a module argument.
 ├── flake.lock                             # Pinned input versions for the flake.
 ├── configurations/
 │   ├── common/
@@ -28,7 +28,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   │   ├── github-cli.nix                 # Renders zircon's gh hosts.yml from sops (github_secrets/gh_token) so the GitHub CLI is logged in as joe-broder15 without `gh auth login`; imported by workstation.nix, so it stays off the servers.
 │   │   ├── homer.nix                      # Homer dashboard config listing links to other services; imported by homelab and cyclops.
 │   │   ├── hosts.nix                      # Static hosts-file entries for proxmox.local (address from ports.nix), homelab.local, and cyclops.local (synology.local comes from common/synology.nix); imported by workstation.nix.
-│   │   ├── logitech.nix                   # Enables hardware.bluetooth and hardware.logitech.wireless plus programs.solaar, so Solaar can manage Logitech peripherals (e.g. MX Master mouse, MX Keys keyboard) via Unifying receiver or Bluetooth; imported by workstation.nix.
+│   │   ├── logitech.nix                   # Enables hardware.bluetooth and programs.openlogi (pkgs.openlogi, its udev rules, and the openlogi-agent user service) so OpenLogi can manage Logitech peripherals (e.g. MX Master mouse, MX Keys keyboard) via Bolt/Unifying receiver or Bluetooth; imported by workstation.nix. hardware.logitech.wireless stays off.
 │   │   ├── namecheap-ddns-updater.nix      # DDNS Updater package and services.ddns-updater block: { domain }: { ... } takes domain as a parameter, hardcodes provider to "namecheap", and sources only the account password from sops-nix; imported by homelab and cyclops. Listen port comes from ports.nix.
 │   │   ├── ports.nix                      # Shared ports and public URLs for qBittorrent, Plex, Resilio (listen 9000, proxied 9999), DDNS, and Proxmox. Read by proxy.nix, homer.nix, server.nix, resilio.nix, namecheap-ddns-updater.nix, and hosts.nix.
 │   │   ├── proxy.nix                      # nginx reverse proxy and ACME wildcard certificate config; imported by homelab and cyclops. Vhost ports and upstreams come from ports.nix.
@@ -42,9 +42,11 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   ├── homelab/
 │   │   └── configuration.nix              # Proxmox VM: imports ../common/server.nix and ../common/wireguard.nix (qbittorrentOnly, same Proton secret as cyclops). GRUB on /dev/sda. Hostname homelab-nixos.
 │   ├── cyclops/
+│   │   ├── comfy-cli.nix                  # comfy-cli 1.29.0 for the cyclops user `user`: wrapper targets /var/lib/comfyui and 127.0.0.1:8188, COMFY_NO_TELEMETRY=1, user in group comfyui, model dirs 2775 setgid. Imported by cyclops configuration.nix.
+│   │   ├── comfy-cli-package.nix          # PyPI comfy-cli 1.29.0 (buildPythonApplication; not in this nixpkgs pin, no flake input). Wrapper passes --workspace /var/lib/comfyui unless one was given. Called by comfy-cli.nix.
 │   │   ├── comfyui.nix                    # ComfyUI (nixpkgs services.comfyui, ROCm gfx1151) on 127.0.0.1:8188 behind nginx, with ComfyUI-Qwen-TTS pinned; state under /var/lib/comfyui. Imported by cyclops configuration.nix.
 │   │   ├── openchamber.nix                # OpenChamber 2.8.2 (official flake input, packages.${system}.openchamber and nixosModules.openchamber) on 127.0.0.1:3000 behind nginx, UI password from sops key openchamber/ui_password, bundled OpenCode 2.4.3 via OPENCODE_CONFIG pointed at llama.cpp http://127.0.0.1:8080/v1 model Qwen4-35B-A3B (limit.context 524288); state under /var/lib/openchamber. Imported by cyclops configuration.nix.
-│   │   └── configuration.nix              # Imports ../common/server.nix, ../common/wireguard.nix (qbittorrentOnly, shared Proton secret while the Proxmox homelab is offline), ../common/ai-stack.nix, ./comfyui.nix, and ./openchamber.nix. EFI systemd-boot. Hostname cyclops.
+│   │   └── configuration.nix              # Imports ../common/server.nix, ../common/wireguard.nix (qbittorrentOnly, shared Proton secret while the Proxmox homelab is offline), ../common/ai-stack.nix, ./comfyui.nix, ./comfy-cli.nix, and ./openchamber.nix. EFI systemd-boot. Hostname cyclops.
 │   └── thinkpad/
 │       └── configuration.nix              # ThinkPad T14. Imports ../common/workstation.nix with its own WireGuard secret and enables Firefox. Hostname thinkpad-nixos. systemd-boot.
 ├── hardware/
