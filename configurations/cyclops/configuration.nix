@@ -10,6 +10,7 @@
     })
     ../common/ai-stack.nix
     ./comfyui.nix
+    ./comfy-cli.nix
     ./openchamber.nix
   ];
 

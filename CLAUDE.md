@@ -42,9 +42,11 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │   ├── homelab/
 │   │   └── configuration.nix              # Proxmox VM: imports ../common/server.nix and ../common/wireguard.nix (qbittorrentOnly, same Proton secret as cyclops). GRUB on /dev/sda. Hostname homelab-nixos.
 │   ├── cyclops/
+│   │   ├── comfy-cli.nix                  # comfy-cli 1.29.0 for the cyclops user `user`: wrapper targets /var/lib/comfyui and 127.0.0.1:8188, COMFY_NO_TELEMETRY=1, user in group comfyui, model dirs 2775 setgid. Imported by cyclops configuration.nix.
+│   │   ├── comfy-cli-package.nix          # PyPI comfy-cli 1.29.0 (buildPythonApplication; not in this nixpkgs pin, no flake input). Wrapper passes --workspace /var/lib/comfyui unless one was given. Called by comfy-cli.nix.
 │   │   ├── comfyui.nix                    # ComfyUI (nixpkgs services.comfyui, ROCm gfx1151) on 127.0.0.1:8188 behind nginx, with ComfyUI-Qwen-TTS pinned; state under /var/lib/comfyui. Imported by cyclops configuration.nix.
 │   │   ├── openchamber.nix                # OpenChamber 2.7.3 (pinned fetchFromGitHub of connoralydon/openchamber-nix, no flake input) on 127.0.0.1:3000 behind nginx, UI password from sops key openchamber/ui_password, OpenCode 2.4.1 (pkgs.opencode) pointed at llama.cpp http://127.0.0.1:8080/v1 model Qwen4-35B-A3B; state under /var/lib/openchamber. Imported by cyclops configuration.nix.
-│   │   └── configuration.nix              # Imports ../common/server.nix, ../common/wireguard.nix (qbittorrentOnly, shared Proton secret while the Proxmox homelab is offline), ../common/ai-stack.nix, ./comfyui.nix, and ./openchamber.nix. EFI systemd-boot. Hostname cyclops.
+│   │   └── configuration.nix              # Imports ../common/server.nix, ../common/wireguard.nix (qbittorrentOnly, shared Proton secret while the Proxmox homelab is offline), ../common/ai-stack.nix, ./comfyui.nix, ./comfy-cli.nix, and ./openchamber.nix. EFI systemd-boot. Hostname cyclops.
 │   └── thinkpad/
 │       └── configuration.nix              # ThinkPad T14. Imports ../common/workstation.nix with its own WireGuard secret and enables Firefox. Hostname thinkpad-nixos. systemd-boot.
 ├── hardware/
