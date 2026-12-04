@@ -130,15 +130,18 @@ in
     port = comfyPort;
     # --lowvram does nothing while dynamic VRAM is on, which is the default
     # (comfy/cli_args.py enables_dynamic_vram). --reserve-vram is the knob.
-    # The 105 GiB GTT is shared with llama.cpp. With Qwen4-35B-A3B Q4_K_M at
-    # ctx 524288 the resident set is about 52.8 GiB, including the 4 GiB
-    # fit-target: Qwen4 33.53, mmproj 0.84, Qwen3-Embedding-4B 3.99, Kokoro
-    # 0.25, Qwen4 KV 7.1, embedding KV 2.99, fit-target 4.00. That leaves
-    # about 52.2 GiB. This unit's cap is 24 GiB, so the reserve is 81 GB
-    # when the device reports about 105 GB (105 - 81 = 24), matching MemoryMax.
-    # One Qwen3-TTS 1.7B job is about 8-12 GiB and fits. Three 1.7B checkpoints
-    # together are about 16-20 GiB and still fit. A 14B bf16 video checkpoint
-    # is about 28 GiB before activations and does not.
+    # The llama.cpp resident weights are Qwen4-35B-A3B Q4_K_M plus its BF16
+    # projector, Qwen3-Embedding-4B, and Kokoro, 41460628480 bytes (38.6 GiB).
+    # Qwen4's preset ctx is 524288. That q8_0 full-attention and indexer cache
+    # plus the linear state is 7394951168 bytes (6.89 GiB). The embedding
+    # cache is 3208642560 bytes (2.99 GiB). The fit-target keeps 4 GiB.
+    # README's memory section adds the 1.83 GiB compute-graph bound and this
+    # unit's 24G (24000000000 bytes): 82327366656 bytes, 76.67 GiB of the
+    # 105 GiB cap, leaving 30415524864 bytes (28.33 GiB).
+    # --reserve-vram 81 leaves 24 GB when the device reports about 105 GB,
+    # matching MemoryMax. One Qwen3-TTS 1.7B job is about 8-12 GiB and fits.
+    # Three 1.7B checkpoints together are about 16-20 GiB and still fit.
+    # A 14B bf16 video checkpoint is about 28 GiB before activations and does not.
     # --disable-mmap avoids the gfx1151 mmap stall above 64 GiB.
     # --cache-none drops weights after a run so they are not held inside the
     # 24 GiB cap. --use-pytorch-cross-attention is PyTorch SDPA.
@@ -190,13 +193,11 @@ in
         "video"
       ];
       # GTT is system RAM, so the cgroup counts PyTorch's GPU allocations.
-      # 24G matches --reserve-vram 81 against a 105 GiB GTT (105 - 81 = 24).
-      # The llama set is about 52.8 GiB, so about 28.2 GiB of the 105 GiB GTT
-      # is in neither budget. A video model that needs more than 24 GiB
-      # has to raise MemoryMax, lower --reserve-vram by the same amount, and
-      # not run beside the Qwen4 524288-token cache.
-      # OOMScoreAdjust stays 500 so this unit is the one the killer prefers.
-      # MemorySwapMax stays 0. --cache-none and --disable-mmap stay as well.
+      # 24G is 24000000000 bytes, the budget README already uses. It matches
+      # --reserve-vram 81 when the device reports about 105 GB.
+      # A video model past this has to raise MemoryMax, lower --reserve-vram
+      # by the same amount, and not run beside Qwen4-35B-A3B's 524288-token cache.
+      # OOMScoreAdjust stays 500. MemorySwapMax stays 0.
       MemoryMax = "24G";
       MemorySwapMax = "0";
       OOMScoreAdjust = 500;
