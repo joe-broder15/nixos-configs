@@ -100,6 +100,21 @@ let
     hash = "sha256-829CdaI9hlP+GGahqomBjIaGwLfKP+p/QPzirou2qpw=";
     stripRoot = false;
   };
+  # Clef's weights are the one exception to "weights stay out of the Nix
+  # store": they are fetched statically through the nix configs, pinned to
+  # exact bytes. nixos-rebuild fetches them once (the store is keyed by
+  # hash), so no ~7 GB download lands on a first Jev call. The sha256
+  # values are the LFS hashes of the files in ggml-org/Clef-Flash-GGUF at
+  # the time of writing; a repo re-conversion fails the build here rather
+  # than drifting silently the way a main-branch download would.
+  clefFlashGguf = pkgs.fetchurl {
+    url = "https://huggingface.co/ggml-org/Clef-Flash-GGUF/resolve/main/Clef-Flash-Q4_K_M.gguf";
+    hash = "sha256-7vKWjCOKgNSdNAQw8iQQ6j25k0rRxv2yM6UDy/mptU4=";
+  };
+  clefFlashMmproj = pkgs.fetchurl {
+    url = "https://huggingface.co/ggml-org/Clef-Flash-GGUF/resolve/main/mmproj-Clef-Flash-Q8_0.gguf";
+    hash = "sha256-ndi8J59X0zsGl9TQ/pAP51GiTJ49MKuQlp1HFP/Aci0=";
+  };
   # Router children inherit nothing we don't want them to share, so context
   # and modality flags are per section. Section names are the model ids.
   gpu = {
@@ -181,16 +196,49 @@ let
       cache-type-v = "q8_0";
     };
     # Clef answers /v1/systemone. A clef child does not serve chat completions.
-    # No KV cache: the whole prompt is one forward pass, so the batch and
-    # the ubatch match clef.context_length. There are no RoPE scaling keys.
+    # No KV cache: the whole prompt is one forward pass and cannot be chunked
+    # (can_split is false for a non-causal decision task), so the prompt has
+    # to fit in a single ubatch. There are no RoPE scaling keys.
     # The projector is what accepts images on that endpoint.
+    #
+    # batch-size and ubatch-size stay at 4096, not at clef.context_length.
+    # An earlier preset matched both to the context length (262144) on the
+    # theory that the whole prompt is one forward pass; that is what broke
+    # every Clef load: the compute graph for a 262144-token ubatch reserves
+    # about 4.75 TiB (ggml_gallocr_reserve_n_impl: failed to allocate
+    # Vulkan_Host buffer of size 5218382229504, then graph_reserve: failed
+    # to allocate compute buffers) and the child exits before serving, which
+    # the router reports as "model name=Clef failed to load". 4096 was
+    # verified on this machine with the router's own flags: the child loads
+    # in a few seconds, answers the /v1/systemone probe in well under the
+    # 4 s Jev timeout, and sits next to Qwen4 at about 41 GiB of the 105 GiB
+    # GTT cap. A prompt larger than the ubatch fails fast with HTTP 500
+    # "input ... is too large to process" instead of hanging, and
+    # OpenChamber then falls back to asking the user. The image token budget
+    # is capped at ubatch/2 (2048 here); Jev requests carry images as text,
+    # so that does not matter in practice.
+    #
+    # The section stays named "Clef": OpenChamber pins its Jev decision model
+    # to this id (OPENCHAMBER_JEV_URL and OPENCHAMBER_JEV_MODEL in
+    # configurations/cyclops/openchamber.nix) and the router keys a
+    # /v1/systemone request by the preset name. Renaming would break the pin.
+    #
+    # The weights are Clef-Flash (Cloudflare/clef-flash, ~9B, Q4_K_M is
+    # 6.7 GB) rather than full Clef (ggml-org/Clef-GGUF, ~27B, Q4_K_M is
+    # 19.5 GB): the smaller model leaves room under the 4 s Jev budget, and
+    # it is the variant the operator chose to run. Both repos publish the
+    # same decision_type (clef) and context_length (262144). Unlike the
+    # other presets, these files are not downloaded on first use: the
+    # clefFlashGguf/clefFlashMmproj fetchurl derivations fetch them at
+    # build time (pinned sha256) and model/mmproj name the store paths, so
+    # the first Clef call only waits for the model to load, not for ~7 GB
+    # to download.
     Clef = gpu // {
-      hf-repo = "ggml-org/Clef-GGUF";
-      hf-file = "Clef-Q4_K_M.gguf";
-      mmproj-url = "https://huggingface.co/ggml-org/Clef-GGUF/resolve/main/mmproj-Clef-Q8_0.gguf";
+      model = "${clefFlashGguf}";
+      mmproj = "${clefFlashMmproj}";
       ctx-size = 262144;
-      batch-size = 262144;
-      ubatch-size = 262144;
+      batch-size = 4096;
+      ubatch-size = 4096;
     };
     # Qwen's llama.cpp example: --embedding --pooling last -ub 8192.
     # GGUF qwen3.context_length is 40960. rope_scaling is null and there
