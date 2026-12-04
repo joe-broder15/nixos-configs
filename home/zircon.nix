@@ -52,7 +52,6 @@
     gparted
     popsicle
     htop
-    solaar
     emacs
   ];
 
