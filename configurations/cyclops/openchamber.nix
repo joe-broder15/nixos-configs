@@ -22,8 +22,8 @@ let
   openchamberPort = 3000;
   stateDir = "/var/lib/openchamber";
   # Qwen4-35B-A3B ctx-size from the router preset (PR #45). The GGUF
-  # context_length is 1048576. The preset uses a quarter of that.
-  modelContext = 262144;
+  # context_length is 1048576. The preset uses half of that.
+  modelContext = 524288;
   modelId = "Qwen4-35B-A3B";
 
   openchamberRev = "344c455d15c5c18e551f7aa7bcd90eadc6742b50";
