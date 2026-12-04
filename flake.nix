@@ -78,9 +78,10 @@
           software,
           hardware,
           modules ? [ ],
+          specialArgs ? { },
         }:
         nixpkgs.lib.nixosSystem {
-          inherit system;
+          inherit system specialArgs;
           modules = [
             hardware
             software
@@ -98,11 +99,10 @@
       nixosConfigurations.cyclops = mkHost {
         software = ./configurations/cyclops/configuration.nix;
         hardware = ./hardware/cyclops.nix;
-        # No specialArgs exists on mkHost. NixOS modules cannot see flake
-        # inputs, so this is the pass-through for cyclops only.
-        modules = [
-          { _module.args.openchamber = inputs.openchamber; }
-        ];
+        # NixOS modules cannot see flake inputs, and this flake has no
+        # existing specialArgs. Passing it here is external, so it does not
+        # recurse the way _module.args does. Other hosts leave it empty.
+        specialArgs.openchamber = inputs.openchamber;
       };
 
       nixosConfigurations.thinkpad = mkHost {

@@ -17,7 +17,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 │       └── flake-check.yml                # Runs `nix flake check` on pull requests and pushes to main.
 ├── .sops.yaml                             # SOPS creation rules and public Age recipients for encrypted files under secrets/.
 ├── README.md                              # Short repo overview, rebuild commands, and new-host bootstrap (flakes, unfree, Age keys).
-├── flake.nix                              # Defines NixOS/Home Manager outputs and imports sops-nix; grok-bot and OpenChamber v2.8.2 are inputs (OpenChamber follows nixpkgs) and Brave comes from a pinned nixpkgs; mkHost takes a software module and a hardware file as separate arguments. The cyclops mkHost call passes the OpenChamber flake as a module argument.
+├── flake.nix                              # Defines NixOS/Home Manager outputs and imports sops-nix; grok-bot and OpenChamber v2.8.2 are inputs (OpenChamber follows nixpkgs) and Brave comes from a pinned nixpkgs; mkHost takes a software module and a hardware file as separate arguments. The cyclops call passes the OpenChamber flake as specialArgs; the other hosts pass none.
 ├── flake.lock                             # Pinned input versions for the flake.
 ├── configurations/
 │   ├── common/
