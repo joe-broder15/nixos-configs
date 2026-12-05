@@ -6,6 +6,27 @@
   ...
 }:
 
+let
+  # TEMPORARY, remove when the nixpkgs input contains NixOS/nixpkgs#596428
+  # (merged 2026-12-02; the pinned nixos-unstable c555305 predates it).
+  # Discord 1.0.170+ dropped the legacy module updater and only loads its
+  # bundled modules when build_info.json sets disableUpdater and
+  # localModulesRoot; without them the client dies at startup with
+  # "Cannot find module 'discord_desktop_core'" (#587050). This applies the
+  # same postInstall patch upstream made in linux.nix.
+  discordPkg = pkgs.discord.override {
+    unwrappedDiscord = pkgs.discord.unwrappedDiscord.overrideAttrs (old: {
+      nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.jq ];
+      postInstall = (old.postInstall or "") + ''
+        for app in $out/opt/*/; do
+          jq --arg root "''${app}modules" '. + { disableUpdater: true, localModulesRoot: $root }' \
+            "$app/resources/build_info.json" > build_info.json
+          install -m444 build_info.json "$app/resources/build_info.json"
+        done
+      '';
+    });
+  };
+in
 {
   imports = [
     ./shell.nix
@@ -32,7 +53,7 @@
     brave
     nerd-fonts.gohufont
     nerd-fonts.fira-code
-    discord
+    discordPkg
     signal-desktop
     protonmail-desktop
     proton-vpn
