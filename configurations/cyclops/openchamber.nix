@@ -194,18 +194,4 @@ in
       client_max_body_size 1024m;
     '';
   };
-
-  services.homer.settings.services = [
-    {
-      name = "OpenChamber";
-      icon = "fas fa-comments";
-      items = [
-        {
-          name = "OpenChamber";
-          logo = "https://raw.githubusercontent.com/openchamber/openchamber/main/packages/web/public/pwa-512.png";
-          url = "https://openchamber.${baseDomain}";
-        }
-      ];
-    }
-  ];
 }
