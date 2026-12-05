@@ -589,7 +589,10 @@ in
       };
 
       # settings.services is a YAML list, so this concatenates with common/homer.nix
-      # instead of replacing the shared dashboard.
+      # instead of replacing the shared dashboard. This is the single AI group:
+      # Homer renders each group entry separately and does not merge same-named
+      # groups, so the ComfyUI and OpenChamber links live here too, even though
+      # those services are configured by the cyclops host files.
       services.homer.settings.services = [
         {
           name = "AI";
@@ -609,6 +612,16 @@ in
               name = "SearXNG";
               logo = logo "searxng";
               url = "https://${searxHost}";
+            }
+            {
+              name = "ComfyUI";
+              logo = logo "comfyui";
+              url = "https://comfyui.${baseDomain}";
+            }
+            {
+              name = "OpenChamber";
+              logo = "https://raw.githubusercontent.com/openchamber/openchamber/main/packages/web/public/pwa-512.png";
+              url = "https://openchamber.${baseDomain}";
             }
           ];
         }

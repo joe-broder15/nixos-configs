@@ -121,9 +121,6 @@ let
       proxy_buffering off;
     '';
   };
-
-  # Pulls icons from an external CDN at render time — no local asset caching.
-  logo = name: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${name}.png";
 in
 {
   services.comfyui = {
@@ -240,20 +237,6 @@ in
       client_max_body_size 8192m;
     '';
   };
-
-  services.homer.settings.services = [
-    {
-      name = "ComfyUI";
-      icon = "fas fa-diagram-project";
-      items = [
-        {
-          name = "ComfyUI";
-          logo = logo "comfyui";
-          url = "https://comfyui.${baseDomain}";
-        }
-      ];
-    }
-  ];
 
   environment.systemPackages = [ rocmPkgs.rocmPackages.rocminfo ];
 }
