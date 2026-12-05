@@ -17,16 +17,17 @@
 # shadow the static one below; the post-rebuild web search check is what
 # catches that.
 #
-# The static config also wires up web search and the decision model.
-# SearXNG is not one of OpenCode's built-in websearch providers, so
-# @openchamber/opencode-search-providers is named in plugins with
-# websearch.provider searxng; the plugin reads SEARXNG_URL from the
-# environment for the local SearXNG (configurations/common/ai-stack.nix,
-# json format on, limiter off). Clef answers the router's /v1/systemone,
-# and OPENCHAMBER_JEV_URL plus OPENCHAMBER_JEV_MODEL pin it as the Jev
-# (decision) endpoint; without enterprise mode classification defaults to
-# off, so the custom endpoint must be picked once in Settings for Clef to
-# answer. The router has no API key.
+# The static config also wires up web search. SearXNG is not one of
+# OpenCode's built-in websearch providers, so @openchamber/opencode-search-
+# providers is named in plugins with websearch.provider searxng; the plugin
+# reads SEARXNG_URL from the environment for the local SearXNG
+# (configurations/common/ai-stack.nix, json format on, limiter off).
+#
+# The chat model is gufo's Qwen4-35B-A3B unit (configurations/common/
+# ai-stack.nix) at http://127.0.0.1:8080/v1. gufo has no API key. The old
+# Clef decision model is gone, so OPENCHAMBER_JEV_URL/OPENCHAMBER_JEV_MODEL
+# are no longer set: without enterprise mode, classification defaults to off
+# and there is no custom decision endpoint to pin.
 {
   config,
   pkgs,
@@ -38,20 +39,21 @@
 let
   openchamberPort = 3000;
   stateDir = "/var/lib/openchamber";
-  # Chat preset ctx-size in configurations/common/ai-stack.nix. The GGUF
-  # context_length is 1048576. The running preset uses half of that.
+  # The gufo LLM unit's --context in configurations/common/ai-stack.nix. The
+  # GGUF context_length is 1048576; the server runs it at half of that.
   modelContext = 524288;
   modelId = "Qwen4-35B-A3B";
   system = pkgs.stdenv.hostPlatform.system;
 
-  # The preset section name is the id GET /v1/models keeps. limit.context is
-  # the preset ctx-size; OpenCode's default window is smaller.
+  # The served model name is the id GET /v1/models keeps (gufo's
+  # --served-model-name). limit.context is the gufo LLM unit's --context;
+  # OpenCode's default window is smaller.
   opencodeConfig = pkgs.writeText "openchamber-opencode.json" (
     builtins.toJSON {
       "$schema" = "https://opencode.ai/config.json";
-      model = "llama-cpp/${modelId}";
-      providers."llama-cpp" = {
-        name = "llama.cpp";
+      model = "gufo/${modelId}";
+      providers.gufo = {
+        name = "gufo";
         package = "aisdk:@ai-sdk/openai-compatible";
         settings.baseURL = "http://127.0.0.1:8080/v1";
         models.${modelId} = {
@@ -86,7 +88,7 @@ let
     '';
   };
 
-  # The service runs git, ssh, node, and a shell. It must reach llama.cpp
+  # The service runs git, ssh, node, and a shell. It must reach the gufo LLM
   # on 127.0.0.1:8080, so the network stays open. State is /var/lib, which
   # ProtectSystem=full still allows. /home is not the workspace.
   hardenedService = {
@@ -150,7 +152,7 @@ in
   systemd.services.openchamber = {
     after = [
       "network-online.target"
-      "llama-cpp.service"
+      "gufo-llm.service"
       "searx.service"
     ];
     wants = [ "network-online.target" ];
@@ -164,16 +166,6 @@ in
       # can pair for "Anywhere" access. DO_NOT_TRACK keeps the update check
       # anonymous (no install id) now that enterprise mode no longer blocks it.
       DO_NOT_TRACK = "1";
-      # Clef from configurations/common/ai-stack.nix answers the router's
-      # /v1/systemone, the System One API OpenChamber's classification
-      # requests speak. The pin still resolves outside enterprise mode, but
-      # there classification is off by default: pick the custom endpoint once
-      # in Settings -> Classification providers and the choice sticks. The
-      # model id must be the router preset name; the jev-latest default is
-      # not one here. The router has no API key, so OPENCHAMBER_JEV_API_KEY
-      # stays unset.
-      OPENCHAMBER_JEV_URL = "http://127.0.0.1:8080/v1/systemone";
-      OPENCHAMBER_JEV_MODEL = "Clef";
       # The search plugin reads this for the SearXNG server URL. That
       # instance already allows format=json and runs without the limiter.
       SEARXNG_URL = "http://127.0.0.1:8888";

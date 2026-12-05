@@ -21,20 +21,20 @@
       };
       # cyclops.local is the static hosts entry in configurations/common/hosts.nix
       # (192.168.1.184), imported by the workstation profile. It is not mDNS.
-      # Port 8080 is services.llama-cpp on cyclops. The model key is the router
-      # preset section, which is the id GET /v1/models returns.
-      # Left out: Qwen3-Embedding-4B (embeddings), Kokoro-82M (speech), Clef
-      # (decisions on /v1/systemone, not chat), and Qwen3-ASR-1.7B
-      # (speech to text).
-      providers.llama-cpp = {
-        name = "llama.cpp (cyclops)";
+      # Port 8080 is the gufo LLM unit on cyclops (configurations/common/
+      # ai-stack.nix). The model key is the served model name, which is the id
+      # GET /v1/models returns.
+      # Left out: the embedding, rerank, ASR and TTS gufo units, which are not
+      # chat models.
+      providers.gufo = {
+        name = "gufo (cyclops)";
         # v2 package id for the npm package @ai-sdk/openai-compatible.
         package = "aisdk:@ai-sdk/openai-compatible";
         settings.baseURL = "http://cyclops.local:8080/v1";
         # Qwen4 reads reasoning effort from the chat template
         # (chat_template_kwargs.reasoning_effort: xhigh, high, low, off).
         # OpenCode 2.4.1 has no model `options` key. Model `settings` are the
-        # provider options: they are sent as providerOptions["llama-cpp"]
+        # provider options: they are sent as providerOptions["gufo"]
         # (the provider id before the first dot). @ai-sdk/openai-compatible
         # 2.0.41 copies unknown keys from that object into the chat body.
         # `reasoningEffort` is a known option and would become a top-level
