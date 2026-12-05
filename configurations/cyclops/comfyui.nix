@@ -3,14 +3,13 @@
 #
 # ComfyUI-Manager rides along: --enable-manager loads nixpkgs'
 # python3Packages.comfyui-manager from the ROCm Python env, the shape the
-# nixpkgs module's extraPackages example documents. --enable-manager-legacy-ui
-# keeps the legacy Manager menu, because the new frontend's Manager dialog
-# manages nodes only: the model registry (Model Manager) lives in the legacy
-# menu and downloads models server-side into models/. The flag switches the
-# frontend to that menu; the new dialog is replaced, not added to. What
-# Manager installs at runtime stays out of Nix (custom nodes clone into the
-# writable custom_nodes dir, models into models/); pin anything worth keeping
-# the way ComfyUI-Qwen-TTS is pinned below.
+# nixpkgs module's extraPackages example documents. The frontend's Manager
+# dialog manages custom nodes only; models are fetched on the server with the
+# comfy CLI (`comfy model download`) or scp into models/, not from the UI —
+# the model registry lives only in the legacy menu, which swaps this dialog
+# out and is not wanted. What Manager installs at runtime stays out of Nix
+# (custom nodes clone into the writable custom_nodes dir); pin anything worth
+# keeping the way ComfyUI-Qwen-TTS is pinned below.
 #
 # nixpkgs at this flake's pin already has pkgs.comfyui 0.45.4 and
 # services.comfyui (nixos/modules/services/misc/comfyui.nix). That module
@@ -172,11 +171,6 @@ in
       # custom_nodes dir; their pip dependencies cannot land in the read-only
       # store env, so those belong in extraPackages.
       "--enable-manager"
-      # The legacy menu carries the Model Manager, which downloads models into
-      # the server's models/ dir; the new frontend dialog has no model
-      # registry. Frontend picks one UI: this flag replaces the new dialog
-      # with the legacy menu.
-      "--enable-manager-legacy-ui"
     ];
     # comfyui-manager is nixpkgs' Python packaging of ComfyUI-Manager (4.2 at
     # this pin), with its own dependencies (GitPython, PyGithub, typer, rich,
