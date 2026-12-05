@@ -56,5 +56,11 @@
     zsh
     home-manager
     gnome-tweaks
+    # Wayland clipboard tools (wl-paste/wl-copy). Both workstations run GNOME
+    # on Wayland, and TUIs like OpenCode and Claude Code shell out to these to
+    # read the clipboard on Linux; without them a paste is a silent no-op.
+    # xclip is deliberately not added: on Wayland the tools prefer it and
+    # route through the XWayland bridge, which cannot see Wayland clipboard.
+    wl-clipboard
   ];
 }
