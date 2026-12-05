@@ -222,7 +222,7 @@ in
       # A video model past this has to raise MemoryMax, lower --reserve-vram
       # by the same amount, and not run beside Qwen4-35B-A3B's 524288-token cache.
       # OOMScoreAdjust stays 500. MemorySwapMax stays 0.
-      MemoryMax = "24G";
+      MemoryMax = "32G";
       MemorySwapMax = "0";
       OOMScoreAdjust = 500;
       LimitMEMLOCK = "infinity";
