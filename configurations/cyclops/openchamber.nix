@@ -28,6 +28,11 @@
 # Clef decision model is gone, so OPENCHAMBER_JEV_URL/OPENCHAMBER_JEV_MODEL
 # are no longer set: without enterprise mode, classification defaults to off
 # and there is no custom decision endpoint to pin.
+#
+# Opening PRs: gh is on the system PATH, authenticated as joe-broder15 by
+# common/github-cli.nix (which renders the openchamber user's hosts.yml from
+# the shared sops PAT), and the GIT_AUTHOR_*/GIT_COMMITTER_* env vars on the
+# unit give its commits the joe-broder15 noreply identity.
 {
   config,
   pkgs,
@@ -88,9 +93,10 @@ let
     '';
   };
 
-  # The service runs git, ssh, node, and a shell. It must reach the gufo LLM
-  # on 127.0.0.1:8080, so the network stays open. State is /var/lib, which
-  # ProtectSystem=full still allows. /home is not the workspace.
+  # The service runs git, gh, ssh, node, and a shell. It must reach the gufo
+  # LLM on 127.0.0.1:8080 and github.com over the WAN, so the network stays
+  # open. State is /var/lib, which ProtectSystem=full still allows. /home is
+  # not the workspace.
   hardenedService = {
     NoNewPrivileges = true;
     PrivateTmp = true;
@@ -105,7 +111,12 @@ let
   };
 in
 {
-  imports = [ openchamber.nixosModules.openchamber ];
+  imports = [
+    openchamber.nixosModules.openchamber
+    # Renders the openchamber user's gh login store from the shared sops PAT
+    # (github_secrets/gh_token) so OpenChamber can open PRs as joe-broder15.
+    (import ../common/github-cli.nix { user = "openchamber"; })
+  ];
 
   # The official module runs as this user when services.openchamber.user is
   # set. It does not create the account. Home stays the state directory, so
@@ -131,6 +142,11 @@ in
     "d ${stateDir}/.ssh 0700 openchamber openchamber -"
     "d ${stateDir}/workspaces 0750 openchamber openchamber -"
   ];
+
+  # gh for the OpenChamber unit (the service PATH includes systemPackages)
+  # and for manual use on this host. Auth comes from the github-cli.nix
+  # import above, which renders hosts.yml for the openchamber user.
+  environment.systemPackages = [ pkgs.gh ];
 
   # 443 is open for the other vhosts. With no UI password, OpenChamber's
   # auth middleware allows every request. The password is loaded through
@@ -170,6 +186,13 @@ in
       # instance already allows format=json and runs without the limiter.
       SEARXNG_URL = "http://127.0.0.1:8888";
       SHELL = "${pkgs.bashInteractive}/bin/bash";
+      # OpenChamber commits and opens PRs as joe-broder15. The numeric-prefix
+      # noreply address is the one GitHub links commits to the account; env
+      # vars beat git config and inherit into every child OpenCode spawns.
+      GIT_AUTHOR_NAME = "joe-broder15";
+      GIT_AUTHOR_EMAIL = "20146000+joe-broder15@users.noreply.github.com";
+      GIT_COMMITTER_NAME = "joe-broder15";
+      GIT_COMMITTER_EMAIL = "20146000+joe-broder15@users.noreply.github.com";
     };
     serviceConfig = hardenedService // {
       WorkingDirectory = "${stateDir}/workspaces";
