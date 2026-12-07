@@ -15,7 +15,7 @@
     ./resilio.nix
     ./hosts.nix
     ./logitech.nix
-    ./github-cli.nix
+    (import ./github-cli.nix { user = "zircon"; })
     # Full-tunnel client. The server profile passes qbittorrentOnly instead.
     (import ./wireguard.nix { inherit secretKey; })
   ];
