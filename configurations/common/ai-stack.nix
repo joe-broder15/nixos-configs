@@ -607,6 +607,11 @@ in
               logo = "https://raw.githubusercontent.com/openchamber/openchamber/main/packages/web/public/pwa-512.png";
               url = "https://openchamber.${baseDomain}";
             }
+            {
+              name = "SillyTavern";
+              logo = logo "sillytavern";
+              url = "https://sillytavern.${baseDomain}";
+            }
           ];
         }
       ];
