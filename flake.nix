@@ -52,6 +52,12 @@
     # prebuilt package and ROCm closure come from gufo.cachix.org (nixConfig
     # above), not cache.nixos.org.
     gufo.url = "github:gufo-org/gufo/v0.40.0";
+    # Hermes Agent (cyclops), via its official flake's NixOS module. Tag
+    # v0.23.6. Deliberately not following our nixpkgs: its packages are built
+    # and tested against its own pinned one, and its uv2nix venv selects the
+    # Python family from its own pm/lock.json (3.14), so a second, independent
+    # nixpkgs evaluation is the supported shape.
+    hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.6";
   };
 
   outputs =
@@ -124,9 +130,12 @@
         # existing specialArgs. Passing them here is external, so it does not
         # recurse the way _module.args does. Other hosts leave it empty.
         # openchamber: the OpenChamber server flake. gufo: the Strix Halo
-        # inference engine (configurations/common/ai-stack.nix).
+        # inference engine (configurations/common/ai-stack.nix). hermesAgent:
+        # the Hermes Agent flake (configurations/cyclops/hermes.nix); its
+        # NixOS module and packages come from there.
         specialArgs.openchamber = inputs.openchamber;
         specialArgs.gufo = inputs.gufo;
+        specialArgs.hermesAgent = inputs.hermes-agent;
       };
 
       nixosConfigurations.thinkpad = mkHost {
