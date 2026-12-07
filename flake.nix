@@ -1,6 +1,20 @@
 {
   description = "NixOS configurations for cyclops, homelab-proxmox, thinkpad, and desktop, plus the zircon Home Manager config";
 
+  # Gufo's prebuilt package and its ROCm 10.1 / gfx1151 closure are not on
+  # cache.nixos.org. Trust gufo's Cachix (the same substituter gufo's own
+  # flake declares in its nixConfig) so `nixos-rebuild --flake .#cyclops`
+  # fetches them instead of building the GPU stack from source. This is the
+  # top-level flake's nixConfig, so it is applied while evaluating and building
+  # this flake, which is what makes the first rebuild work before any of it is
+  # in /etc/nix/nix.conf.
+  nixConfig = {
+    extra-substituters = [ "https://gufo.cachix.org" ];
+    extra-trusted-public-keys = [
+      "gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE="
+    ];
+  };
+
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     home-manager = {
@@ -31,6 +45,13 @@
       url = "github:openchamber/openchamber/v2.8.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Gufo, the open-source Strix Halo inference engine (cyclops' model stack).
+    # Tag v0.40.0 is the first release with the Qwen4 35B-A3B model. Gufo is
+    # not in nixpkgs. Its own nixpkgs / nixpkgs-rocm10 / rust-overlay pins are
+    # left as gufo defines them so its ROCm 10.1 build stays intact; the
+    # prebuilt package and ROCm closure come from gufo.cachix.org (nixConfig
+    # above), not cache.nixos.org.
+    gufo.url = "github:gufo-org/gufo/v0.40.0";
   };
 
   outputs =
@@ -100,9 +121,12 @@
         software = ./configurations/cyclops/configuration.nix;
         hardware = ./hardware/cyclops.nix;
         # NixOS modules cannot see flake inputs, and this flake has no
-        # existing specialArgs. Passing it here is external, so it does not
+        # existing specialArgs. Passing them here is external, so it does not
         # recurse the way _module.args does. Other hosts leave it empty.
+        # openchamber: the OpenChamber server flake. gufo: the Strix Halo
+        # inference engine (configurations/common/ai-stack.nix).
         specialArgs.openchamber = inputs.openchamber;
+        specialArgs.gufo = inputs.gufo;
       };
 
       nixosConfigurations.thinkpad = mkHost {

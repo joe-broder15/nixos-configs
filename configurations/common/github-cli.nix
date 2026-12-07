@@ -1,3 +1,8 @@
+# Renders a user's gh login store (hosts.yml) from the shared sops PAT
+# (github_secrets/gh_token), so gh is authenticated as joe-broder15 without
+# `gh auth login` or an env var. workstation.nix passes zircon; cyclops'
+# openchamber.nix passes openchamber so OpenChamber can open PRs.
+{ user }:
 { config, ... }:
 
 {
@@ -8,9 +13,9 @@
   # Written at activation so the token never enters the Nix store. A PAT does
   # not refresh, so gh will not rewrite this file out from under sops-nix.
   sops.templates."gh-hosts.yml" = {
-    owner = config.users.users.zircon.name;
+    owner = config.users.users.${user}.name;
     mode = "0400";
-    path = "${config.users.users.zircon.home}/.config/gh/hosts.yml";
+    path = "${config.users.users.${user}.home}/.config/gh/hosts.yml";
     content = ''
       github.com:
           git_protocol: https
@@ -26,7 +31,9 @@
   system.activationScripts.ghConfigDir = {
     deps = [ "users" ];
     text = ''
-      install -d -m 0700 -o ${config.users.users.zircon.name} -g ${config.users.users.zircon.group} ${config.users.users.zircon.home}/.config/gh
+      install -d -m 0700 -o ${config.users.users.${user}.name} -g ${config.users.users.${user}.group} ${
+        config.users.users.${user}.home
+      }/.config/gh
     '';
   };
   system.activationScripts.setupSecrets.deps = [ "ghConfigDir" ];

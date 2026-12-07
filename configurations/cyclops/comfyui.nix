@@ -1,6 +1,16 @@
 # ComfyUI on cyclops, in front of nginx the same way Open WebUI is.
 # Imported by configurations/cyclops/configuration.nix only.
 #
+# ComfyUI-Manager rides along: --enable-manager loads nixpkgs'
+# python3Packages.comfyui-manager from the ROCm Python env, the shape the
+# nixpkgs module's extraPackages example documents. The frontend's Manager
+# dialog manages custom nodes only; models are fetched on the server with the
+# comfy CLI (`comfy model download`) or scp into models/, not from the UI —
+# the model registry lives only in the legacy menu, which swaps this dialog
+# out and is not wanted. What Manager installs at runtime stays out of Nix
+# (custom nodes clone into the writable custom_nodes dir); pin anything worth
+# keeping the way ComfyUI-Qwen-TTS is pinned below.
+#
 # nixpkgs at this flake's pin already has pkgs.comfyui 0.45.4 and
 # services.comfyui (nixos/modules/services/misc/comfyui.nix). That module
 # binds 127.0.0.1, keeps state in /var/lib/comfyui, and passes extra Python
@@ -121,9 +131,6 @@ let
       proxy_buffering off;
     '';
   };
-
-  # Pulls icons from an external CDN at render time — no local asset caching.
-  logo = name: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${name}.png";
 in
 {
   services.comfyui = {
@@ -133,16 +140,13 @@ in
     port = comfyPort;
     # --lowvram does nothing while dynamic VRAM is on, which is the default
     # (comfy/cli_args.py enables_dynamic_vram). --reserve-vram is the knob.
-    # The llama.cpp resident weights are Qwen4-35B-A3B split Q4_K_M plus its
-    # Q8_0 projector, Qwen3-Embedding-4B, and Kokoro, 38061923680 bytes
-    # (35.4 GiB). Qwen4's preset ctx is 524288. That q8_0 full-attention and
-    # indexer cache plus the linear state is 7394951168 bytes (6.89 GiB). The
-    # embedding cache is 3208642560 bytes (2.99 GiB). The fit-target keeps 4 GiB.
-    # README's memory section adds the 1.83 GiB compute-graph bound and this
-    # unit's 24G (24000000000 bytes): 78928661856 bytes, 73.51 GiB of the
-    # 105 GiB cap, leaving 33814229664 bytes (31.49 GiB).
-    # --reserve-vram 81 leaves 24 GB when the device reports about 105 GB,
-    # matching MemoryMax. One Qwen3-TTS 1.7B job is about 8-12 GiB and fits.
+    # The model stack beside ComfyUI is gufo (configurations/common/ai-stack.
+    # nix): Qwen4-35B-A3B, EmbeddingGemma 2, Qwen3-Reranker, Qwen3-ASR and
+    # Qwen3-TTS, each a resident `gufo serve` unit sharing the same 105 GiB GTT
+    # cap. The --reserve-vram and MemoryMax values below predate that switch
+    # and were budgeted against the old llama.cpp resident set; re-check them
+    # against gufo's footprint if ComfyUI and the LLM run at the same time.
+    # One Qwen3-TTS 1.7B job is about 8-12 GiB and fits.
     # Three 1.7B checkpoints together are about 16-20 GiB and still fit.
     # A 14B bf16 video checkpoint is about 28 GiB before activations and does not.
     # --disable-mmap avoids the gfx1151 mmap stall above 64 GiB.
@@ -154,7 +158,17 @@ in
       "--cache-none"
       "--reserve-vram"
       "81"
+      # ComfyUI 0.45.4 loads the comfyui_manager Python package (extraPackages
+      # below) and serves the Manager UI. The package is the intended shape:
+      # Manager 4.2 disables a legacy git clone under custom_nodes itself when
+      # this flag is on. Nodes installed from the UI clone into the writable
+      # custom_nodes dir; their pip dependencies cannot land in the read-only
+      # store env, so those belong in extraPackages.
+      "--enable-manager"
     ];
+    # comfyui-manager is nixpkgs' Python packaging of ComfyUI-Manager (4.2 at
+    # this pin), with its own dependencies (GitPython, PyGithub, typer, rich,
+    # toml, chardet, uv, ...) declared in the derivation.
     extraPackages =
       ps:
       with ps;
@@ -164,6 +178,7 @@ in
         soundfile
         accelerate
         onnxruntime
+        comfyui-manager
       ]
       ++ [ pySox ];
   };
@@ -175,8 +190,11 @@ in
   systemd.services.comfyui = {
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
+    # git: ComfyUI-Manager clones and updates custom nodes at runtime, and
+    # its GitPython backend shells out to the git binary.
     path = [
       pkgs.sox
+      pkgs.git
       rocmPkgs.rocmPackages.rocminfo
     ];
     environment = {
@@ -201,7 +219,7 @@ in
       # A video model past this has to raise MemoryMax, lower --reserve-vram
       # by the same amount, and not run beside Qwen4-35B-A3B's 524288-token cache.
       # OOMScoreAdjust stays 500. MemorySwapMax stays 0.
-      MemoryMax = "24G";
+      MemoryMax = "32G";
       MemorySwapMax = "0";
       OOMScoreAdjust = 500;
       LimitMEMLOCK = "infinity";
@@ -240,20 +258,6 @@ in
       client_max_body_size 8192m;
     '';
   };
-
-  services.homer.settings.services = [
-    {
-      name = "ComfyUI";
-      icon = "fas fa-diagram-project";
-      items = [
-        {
-          name = "ComfyUI";
-          logo = logo "comfyui";
-          url = "https://comfyui.${baseDomain}";
-        }
-      ];
-    }
-  ];
 
   environment.systemPackages = [ rocmPkgs.rocmPackages.rocminfo ];
 }
