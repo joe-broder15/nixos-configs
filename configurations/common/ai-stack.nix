@@ -178,20 +178,26 @@ let
         LimitMEMLOCK = "infinity";
         # ROCm, same W^X posture the llama.cpp unit needed on this GPU.
         MemoryDenyWriteExecute = false;
-        ExecStart = [
-          gufoBin
-          "serve"
-          "--host"
-          host
-          "--port"
-          (toString port)
-          modality
-          "--model"
-          model
-          "--served-model-name"
-          servedModelName
-        ]
-        ++ extraArgs;
+        # NixOS emits one ExecStart= line per list element, and systemd only
+        # allows more than one for Type=oneshot ("Service has more than one
+        # ExecStart= setting ... Refusing"). Escape the whole command into a
+        # single string so the unit gets exactly one ExecStart= line.
+        ExecStart = lib.escapeShellArgs (
+          [
+            gufoBin
+            "serve"
+            "--host"
+            host
+            "--port"
+            (toString port)
+            modality
+            "--model"
+            model
+            "--served-model-name"
+            servedModelName
+          ]
+          ++ extraArgs
+        );
       };
     };
 in
