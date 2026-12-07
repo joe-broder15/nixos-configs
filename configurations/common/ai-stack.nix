@@ -471,9 +471,19 @@ in
           AUDIO_TTS_OPENAI_API_KEY = "local";
           AUDIO_TTS_MODEL = ttsServedName;
           AUDIO_TTS_VOICE = "ryan";
-          # gufo serves wav and pcm, not mp3.
+          # gufo serves wav and pcm, not mp3. The voice is pinned here too
+          # because Open WebUI 0.13.4 cannot parse gufo's /v1/audio/voices
+          # response (it expects a list of {id, name} objects, gufo answers
+          # with a list of id strings, and the parse error falls back to
+          # OpenAI's default voices). The Read-aloud panel therefore offers
+          # voices gufo rejects, and its selection rides in the request
+          # payload, which wins over AUDIO_TTS_VOICE. The params merge is
+          # the last write into the payload, so pinning voice here is what
+          # actually reaches gufo. Drop this once Open WebUI parses gufo's
+          # shape; until then the panel's voice choice is cosmetic.
           AUDIO_TTS_OPENAI_PARAMS = builtins.toJSON {
             response_format = "wav";
+            voice = "ryan";
           };
           # Open WebUI 0.13.4 (this nixpkgs pin) reads these names.
           # The query URL is the local server. This version still accepts
