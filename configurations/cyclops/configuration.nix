@@ -13,6 +13,7 @@
     ./comfyui.nix
     ./comfy-cli.nix
     ./openchamber.nix
+    ./sillytavern.nix
   ];
 
   networking.hostName = "cyclops";
