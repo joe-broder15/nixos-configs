@@ -14,12 +14,15 @@
 # the LAN reach; the rest stay on 127.0.0.1 for Open WebUI.
 #
 # Weights stay out of the Nix store. A oneshot unit (gufo-models.service) runs
-# `gufo model install <id>` for each model into GUFO_MODELS_DIR
+# `gufo model install <id>` for each extension model into GUFO_MODELS_DIR
 # (/var/lib/gufo/models) before the servers start. gufo pins each model's files
 # by Hugging Face revision and sha256, downloads over parallel connections,
 # resumes, and reuses files already present, so the unit is idempotent: it is a
 # fast no-op once the weights are on disk. The serve units take the model id
-# (not a path); gufo resolves it from GUFO_MODELS_DIR.
+# (not a path); gufo resolves it from GUFO_MODELS_DIR. The exception is text to
+# speech: no extension offers the CustomVoice variant, so those weights are
+# fetched at build time with sha256-pinned fetchurl and served from the Nix
+# store (qwen3TtsCustomVoice).
 #
 # Optional Hugging Face token (public repos download without one):
 #   services.aiStack.hfTokenKey = "huggingface/token";
@@ -66,7 +69,6 @@ let
   embeddingModel = "embeddinggemma-2";
   rerankModel = "qwen3-reranker-0.6b";
   asrModel = "qwen3-asr";
-  ttsModel = "qwen3-tts";
 
   # The id clients send, i.e. what GET /v1/models lists and what Open WebUI,
   # OpenChamber and OpenCode name in their config. The LLM keeps the name the
@@ -80,6 +82,50 @@ let
   # Qwen4-35B-A3B's GGUF context_length is 1048576; the stack has always run it
   # at half that, which is also the limit.context the OpenCode configs declare.
   llmContext = 524288;
+
+  # Text to speech. The built-in qwen3-tts extension id only offers the Base
+  # variant, which clones voices from a reference recording: every speech
+  # request needs reference_audio and there is no default voice to pick. The
+  # CustomVoice variant instead ships nine fixed speakers (Vivian, Serena,
+  # Uncle_Fu, Dylan, Eric, Ryan, Aiden, Ono_Anna, Sohee), so its weights come
+  # straight from Hugging Face pinned to an immutable commit, and gufo serve
+  # tts detects the variant from the directory. The served model id stays
+  # qwen3-tts; Open WebUI's AUDIO_TTS_VOICE names one of the speakers.
+  qwen3TtsRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
+  qwen3TtsRev = "0c0e3051f131929182e2c023b9537f8b1c68adfe";
+
+  # Fetch one file of the pinned snapshot. The commit makes the URL immutable;
+  # the sha256 pins the exact bytes.
+  qwen3TtsFetch = path: sha256: pkgs.fetchurl {
+    url = "https://huggingface.co/${qwen3TtsRepo}/resolve/${qwen3TtsRev}/${path}";
+    inherit sha256;
+    name = lib.last (lib.splitString "/" path);
+  };
+
+  # The repo assembled into one directory, which is what `gufo serve tts
+  # --model` takes. README.md and .gitattributes are not needed to run.
+  qwen3TtsCustomVoice =
+    let
+      files = {
+        "config.json" = "sha256-F6B/UnocJeowtOAjoYRIKiPT4nnWl7HcgbG95JjSnPk=";
+        "generation_config.json" = "sha256-8bkLRRPzs0xihRBJ4kkte0xZQNrxJ2+JyCuO8EEn86o=";
+        "merges.txt" = "sha256-WZurVAdQiHdLFzP96GXVvXR8vMelR8W8EmEOh04m9eM=";
+        "model.safetensors" = "sha256-OLHVlxvb2YK1YczOyYJmmlOwU3w89em9R3jtB7svUTc=";
+        "preprocessor_config.json" = "sha256-793hAi6p12kov3qc1TE5E49bouRm6Dfwj2EFqxrxwRk=";
+        "speech_tokenizer/config.json" = "sha256-7mW7kByHZmSrhwfEhxV6oabuV8ZZabKPteydwhHmgWc=";
+        "speech_tokenizer/configuration.json" = "sha256-a8JtZOtQJLTR2rWlI3GVi0KSVtbJ1ZeH8fUpSlTgzr0=";
+        "speech_tokenizer/model.safetensors" = "sha256-g2t7NX9epD6ImTajcJr2jf43UYgazv5Ozw29MLpXElg=";
+        "speech_tokenizer/preprocessor_config.json" = "sha256-/LOAXll+eG1AZ3BuYC9miFJGQPjTOWeQ4uCbWUL8vfs=";
+        "tokenizer_config.json" = "sha256-3Dwxw72u3VAWOCuzy+BzIwJnda1R9aT7VkUFmSrkpnA=";
+        "vocab.json" = "sha256-yhDX6fs+0YV13R4neiV5wW0QjjLydDloSvoOELFECRA=";
+      };
+    in
+    pkgs.runCommand "qwen3-tts-12hz-1.7b-customvoice" { } ''
+      mkdir -p "$out/speech_tokenizer"
+      ${lib.concatStringsSep "\n" (
+        lib.mapAttrsToList (path: sha: "ln -s ${qwen3TtsFetch path sha} \"$out/${path}\"") files
+      )}
+    '';
 
   # 105 GiB in 4 KiB pages. Caps how much system RAM the iGPU may map, so the
   # CPU keeps the other 23 GiB of this 128 GiB box. The cap is not a
@@ -289,7 +335,8 @@ in
           RemainAfterExit = true;
           User = gufoUser;
           Group = gufoGroup;
-          # The first run downloads ~30 GiB across the five models.
+          # The first run downloads ~26 GiB across the four extension models;
+          # the TTS weights ship in the Nix store (qwen3TtsCustomVoice).
           TimeoutStartSec = "infinity";
         };
         script = ''
@@ -299,7 +346,6 @@ in
           ${gufoBin} model install ${embeddingModel}
           ${gufoBin} model install ${rerankModel}
           ${gufoBin} model install ${asrModel}
-          ${gufoBin} model install ${ttsModel}
         '';
       };
 
@@ -349,11 +395,15 @@ in
         servedModelName = asrServedName;
       };
 
-      # Text to speech for Open WebUI's speaker button.
+      # Text to speech for Open WebUI's speaker button. The model is the
+      # CustomVoice directory in the Nix store (qwen3TtsCustomVoice), not a
+      # downloaded extension model, so the weights are present before the
+      # unit starts; the shared helper still orders it after the gufo-models
+      # oneshot, which is harmless.
       systemd.services.gufo-tts = gufoService {
         port = ttsPort;
         modality = "tts";
-        model = ttsModel;
+        model = qwen3TtsCustomVoice;
         servedModelName = ttsServedName;
       };
 
@@ -409,11 +459,12 @@ in
           AUDIO_STT_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString asrPort}/v1";
           AUDIO_STT_OPENAI_API_KEY = "local";
           AUDIO_STT_MODEL = asrServedName;
-          # Text to speech uses the gufo Qwen3-TTS unit. AUDIO_TTS_VOICE names a
-          # voice the checkpoint ships; for the CustomVoice variant that is one
-          # of its speakers (Ryan, Aiden, Vivian, Serena, Uncle_Fu, Dylan, Eric,
-          # Ono_Anna, Sohee). If speech fails, list what the server actually
-          # offers with `curl http://127.0.0.1:${toString ttsPort}/v1/audio/voices`
+          # Text to speech uses the gufo Qwen3-TTS unit serving the
+          # CustomVoice variant (qwen3TtsCustomVoice). AUDIO_TTS_VOICE names
+          # one of the checkpoint's nine speakers; Ryan (a dynamic English
+          # male voice) is the default here. If speech fails, list what the
+          # server actually offers with
+          # `curl http://127.0.0.1:${toString ttsPort}/v1/audio/voices`
           # and set this to one of those names.
           AUDIO_TTS_ENGINE = "openai";
           AUDIO_TTS_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString ttsPort}/v1";

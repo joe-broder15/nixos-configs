@@ -83,15 +83,15 @@ That command uses your personal key at `~/.config/sops/age/keys.txt`. Create one
 
 `configurations/common/ai-stack.nix` is imported by `cyclops` only. Plex, qBittorrent, and the rest of `configurations/common/server.nix` are unchanged. The llama.cpp stack is gone; cyclops now runs its models on gufo (github:gufo-org/gufo), the open-source Strix Halo inference engine. gufo is not in nixpkgs, so `flake.nix` pins it as the `gufo` input at tag `v0.40.0` and passes it to cyclops as a specialArg. Its prebuilt package and ROCm 10.1 / gfx1151 closure come from `gufo.cachix.org`, which `ai-stack.nix` trusts through `nix.settings` and the flake's `nixConfig`.
 
-gufo serves one model per process, so each model is its own `gufo serve` systemd unit on its own port; there is no multi-model router. A oneshot `gufo-models.service` runs `gufo model install <id>` for each model into `GUFO_MODELS_DIR` (`/var/lib/gufo/models`) before the servers start. gufo pins every model's files by Hugging Face revision and sha256, downloads in parallel, resumes, and reuses files already present, so that unit is idempotent. The serve units are passed the model id and gufo resolves it from `GUFO_MODELS_DIR`.
+gufo serves one model per process, so each model is its own `gufo serve` systemd unit on its own port; there is no multi-model router. A oneshot `gufo-models.service` runs `gufo model install <id>` for each extension model into `GUFO_MODELS_DIR` (`/var/lib/gufo/models`) before the servers start. gufo pins every model's files by Hugging Face revision and sha256, downloads in parallel, resumes, and reuses files already present, so that unit is idempotent. The serve units are passed the model id and gufo resolves it from `GUFO_MODELS_DIR`; the TTS unit is the exception and takes a Nix store directory (see Weights below).
 
-| Unit | Model id | Served name | Bind | Port | Main endpoint |
+| Unit | Model | Served name | Bind | Port | Main endpoint |
 | --- | --- | --- | --- | --- | --- |
 | `gufo-llm` | `qwen4-35b-a3b-q4` | `Qwen4-35B-A3B` | `0.0.0.0` | 8080 | `POST /v1/chat/completions` (text and images, MTP drafting) |
 | `gufo-embedding` | `embeddinggemma-2` | `embeddinggemma-2` | `127.0.0.1` | 8090 | `POST /v1/embeddings` |
 | `gufo-rerank` | `qwen3-reranker-0.6b` | `qwen3-reranker-0.6b` | `127.0.0.1` | 8091 | `POST /v1/rerank` |
 | `gufo-asr` | `qwen3-asr` | `qwen3-asr` | `127.0.0.1` | 8092 | `POST /v1/audio/transcriptions` |
-| `gufo-tts` | `qwen3-tts` | `qwen3-tts` | `127.0.0.1` | 8093 | `POST /v1/audio/speech` |
+| `gufo-tts` | Qwen3-TTS CustomVoice (Nix store) | `qwen3-tts` | `127.0.0.1` | 8093 | `POST /v1/audio/speech` |
 
 Only the LLM listens beyond loopback. The iptables firewall accepts new TCP 8080 connections only from `192.168.1.0/24` and not on `wg0`, and port 8080 is not in `allowedTCPPorts`. Loopback stays trusted, so nginx reaches `127.0.0.1:8080`. gufo has no API key; the firewall, not a key, limits who can connect.
 
@@ -109,7 +109,7 @@ OpenChamber is `configurations/cyclops/openchamber.nix`. nginx proxies that host
 
 There is no model-field routing anymore: each gufo unit serves one model on one port (the table above), and a client picks the model by the port and served name it connects to.
 
-Open WebUI's microphone posts multipart audio to the gufo ASR unit at `http://127.0.0.1:8092/v1/audio/transcriptions` with `model` `qwen3-asr`. The speaker button uses the gufo TTS unit at `http://127.0.0.1:8093/v1/audio/speech` with voice `Ryan` (a CustomVoice speaker; `GET /v1/audio/voices` on that port lists what the checkpoint ships). Document embeddings use `embeddinggemma-2` at `http://127.0.0.1:8090/v1`. gufo serves `wav` and `pcm`, not mp3, so Open WebUI asks for `wav` and transcodes it for playback. gufo's ASR reads wav, FLAC, mp3, Ogg and WebM. Open WebUI 0.13.4 converts other codecs, such as browser Opus, to mp3 with pydub when ffprobe can read the file. ffmpeg is on the Open WebUI service path.
+Open WebUI's microphone posts multipart audio to the gufo ASR unit at `http://127.0.0.1:8092/v1/audio/transcriptions` with `model` `qwen3-asr`. The speaker button uses the gufo TTS unit at `http://127.0.0.1:8093/v1/audio/speech` with voice `Ryan`: the unit serves the CustomVoice variant, whose nine fixed speakers (Vivian, Serena, Uncle_Fu, Dylan, Eric, Ryan, Aiden, Ono_Anna, Sohee) `GET /v1/audio/voices` lists. Document embeddings use `embeddinggemma-2` at `http://127.0.0.1:8090/v1`. gufo serves `wav` and `pcm`, not mp3, so Open WebUI asks for `wav` and transcodes it for playback. gufo's ASR reads wav, FLAC, mp3, Ogg and WebM. Open WebUI 0.13.4 converts other codecs, such as browser Opus, to mp3 with pydub when ffprobe can read the file. ffmpeg is on the Open WebUI service path.
 
 Open WebUI 0.13.4 web search uses this pin's names: `ENABLE_WEB_SEARCH`, `WEB_SEARCH_ENGINE=searxng`, and `SEARXNG_QUERY_URL`. The query URL is `http://127.0.0.1:8888/search?q=<query>`. SearXNG answers `html` and `json`. The rate limiter is off, and there is no local Redis or Valkey. `SEARXNG_SECRET` is rendered from sops key `searxng/secret` in `secrets/common.yaml`. New chats start with the web search toggle on: `DEFAULT_MODEL_METADATA` sets `defaultFeatureIds` to `web_search`. `ENABLE_PERSISTENT_CONFIG` is `False`, so a saved row in Open WebUI's database does not override that.
 
@@ -117,7 +117,9 @@ The LLM unit runs Qwen4-35B-A3B with `--context 524288` (half of that GGUF's 104
 
 ### Weights
 
-The weights live in `/var/lib/gufo/models`, not in the Nix store. The `gufo-models.service` oneshot runs `gufo model install` for each of the five model ids. gufo pins each model's files to a Hugging Face revision with per-file size and sha256, downloads over parallel connections, resumes after an interruption, and reuses files already present. EmbeddingGemma 2, Qwen3-Reranker, Qwen3-ASR and Qwen3-TTS are BF16 safetensors checkpoints; Qwen4-35B-A3B is a sharded Q4 GGUF whose built-in MTP head and image projector `gufo model install` fetches as default companions. `gufo model update` moves an installed model to the files a newer gufo pins; deleting a model's directory under `/var/lib/gufo/models` re-fetches it.
+The four extension models live in `/var/lib/gufo/models`, not in the Nix store. The `gufo-models.service` oneshot runs `gufo model install` for each of their ids. gufo pins each model's files to a Hugging Face revision with per-file size and sha256, downloads over parallel connections, resumes after an interruption, and reuses files already present. EmbeddingGemma 2, Qwen3-Reranker and Qwen3-ASR are BF16 safetensors checkpoints; Qwen4-35B-A3B is a sharded Q4 GGUF whose built-in MTP head and image projector `gufo model install` fetches as default companions. `gufo model update` moves an installed model to the files a newer gufo pins; deleting a model's directory under `/var/lib/gufo/models` re-fetches it.
+
+Text to speech is the exception. gufo's built-in `qwen3-tts` id offers only the Base variant, which clones voices from a reference recording — every speech request would need `reference_audio` and there is no default voice. The stack serves the CustomVoice variant instead, whose checkpoint ships nine fixed speakers, and no gufo extension offers it. Its weights (`Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice`, about 4.5 GB) are therefore fetched at build time with sha256-pinned `fetchurl` from one immutable Hugging Face commit and assembled into a Nix store directory (`qwen3TtsCustomVoice` in `ai-stack.nix`) that `gufo serve tts --model` serves; gufo detects the variant from the directory. A Base variant installed by an earlier configuration stays unused under `/var/lib/gufo/models` until removed with `gufo model remove qwen3-tts`.
 
 ### Memory
 
