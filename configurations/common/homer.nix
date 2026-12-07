@@ -26,18 +26,6 @@ in
               url = ports.plex.url;
             }
             {
-              # External site, not self-hosted/proxied — hence icon instead of logo.
-              name = "AnimeZ";
-              icon = "fas fa-tv";
-              url = "https://animez.to";
-            }
-            {
-              # External site, not self-hosted/proxied — hence icon instead of logo.
-              name = "proxybay";
-              icon = "fas fa-skull-crossbones";
-              url = "https://piratebay-proxylist.com/";
-            }
-            {
               name = "qBittorrent";
               logo = logo "qbittorrent";
               url = ports.qbittorrent.url;
@@ -64,8 +52,26 @@ in
               logo = logo "router";
               url = "http://192.168.1.1";
             }
+          ];
+        }
+        {
+          name = "Internet links";
+          icon = "fas fa-globe";
+          items = [
             {
-              # Tailscale admin console; external site, not self-hosted/proxied.
+              # External site, not self-hosted/proxied — hence icon instead of logo.
+              name = "AnimeZ";
+              icon = "fas fa-tv";
+              url = "https://animez.to";
+            }
+            {
+              # External site, not self-hosted/proxied — hence icon instead of logo.
+              name = "proxybay";
+              icon = "fas fa-skull-crossbones";
+              url = "https://piratebay-proxylist.com/";
+            }
+            {
+              # Tailscale admin console.
               name = "Tailscale";
               logo = logo "tailscale";
               url = "https://login.tailscale.com/admin";
