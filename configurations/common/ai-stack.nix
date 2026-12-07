@@ -1,15 +1,28 @@
 # Local model servers and SearXNG for a Strix Halo box (cyclops). Imported by
-# cyclops only: the Proxmox homelab shares server.nix, proxy.nix,
-# and homer.nix, so the vhosts and dashboard links live here.
+# cyclops only: the Proxmox homelab shares server.nix, proxy.nix, and homer.nix,
+# so the vhosts and dashboard links live here.
 #
-# Weights stay out of the Nix store. llama-server downloads each router
-# model from Hugging Face into LLAMA_CACHE (the NixOS module sets that to
-# /var/cache/llama-cpp). The preset names the file with hf-file and the
-# projector with mmproj-url. The server is the b12973 override below.
-# Hugging Face downloads still follow the repo's main branch; the repo spec
-# has no commit. Speech to text is the Qwen3-ASR-1.7B preset on
-# this same router. Text to speech is the Kokoro-82M preset. Its voices
-# are in the mmproj, so Open WebUI sends a voice name and no speaker clip.
+# The model stack is gufo (github:gufo-org/gufo, passed in as the `gufo`
+# specialArg on the cyclops host only), the open-source Strix Halo inference
+# engine. gufo is not in nixpkgs; the package and its ROCm 10.1 / gfx1151
+# closure come from gufo.cachix.org, trusted through the flake's nixConfig.
+#
+# gufo serves one model per process, so each model is its own `gufo serve`
+# systemd unit on its own port. There is no multi-model router: a client picks
+# the model by the port (and the served model name) it connects to. The LLM is
+# the only unit that listens beyond loopback, because it is the one clients on
+# the LAN reach; the rest stay on 127.0.0.1 for Open WebUI.
+#
+# Weights stay out of the Nix store. A oneshot unit (gufo-models.service) runs
+# `gufo model install <id>` for each extension model into GUFO_MODELS_DIR
+# (/var/lib/gufo/models) before the servers start. gufo pins each model's files
+# by Hugging Face revision and sha256, downloads over parallel connections,
+# resumes, and reuses files already present, so the unit is idempotent: it is a
+# fast no-op once the weights are on disk. The serve units take the model id
+# (not a path); gufo resolves it from GUFO_MODELS_DIR. The exception is text to
+# speech: no extension offers the CustomVoice variant, so those weights are
+# fetched at build time with sha256-pinned fetchurl and served from the Nix
+# store (qwen3TtsCustomVoice).
 #
 # Optional Hugging Face token (public repos download without one):
 #   services.aiStack.hfTokenKey = "huggingface/token";
@@ -19,290 +32,127 @@
   lib,
   pkgs,
   baseDomain,
+  gufo,
   ...
 }:
 
 let
   cfg = config.services.aiStack;
 
-  llamaPort = 8080;
+  # The release package is the shipped build with the official extensions
+  # (extensionsFromLock), the one gufo's install docs point at. It is fetched
+  # prebuilt from gufo.cachix.org rather than built against ROCm from source.
+  gufoSystem = pkgs.stdenv.hostPlatform.system;
+  gufoPkg = gufo.packages.${gufoSystem}.release;
+  gufoBin = "${gufoPkg}/bin/gufo";
+
+  gufoUser = "gufo";
+  gufoGroup = "gufo";
+  gufoStateDir = "/var/lib/gufo";
+  gufoModelsDir = "${gufoStateDir}/models";
+
+  # Ports. 8080 is the LLM (the port the old llama.cpp router used, and the one
+  # the LAN iptables rule below allows). DDNS is 8081, qBittorrent 8082, Open
+  # WebUI 8083, ComfyUI 8188, SearXNG 8888. The four auxiliary model servers
+  # take 8090-8093; all are loopback-only.
+  llmPort = 8080;
+  embeddingPort = 8090;
+  rerankPort = 8091;
+  asrPort = 8092;
+  ttsPort = 8093;
   openWebuiPort = 8083;
-  # Upstream SearXNG default. llama.cpp is 8080, DDNS is 8081, qBittorrent
-  # is 8082, and Open WebUI is 8083.
   searxPort = 8888;
   searxHost = "searxng.${baseDomain}";
+
+  # Model ids offered by the gufo release package's built-in extensions.
+  llmModel = "qwen4-35b-a3b-q4";
+  embeddingModel = "embeddinggemma-2";
+  rerankModel = "qwen3-reranker-0.6b";
+  asrModel = "qwen3-asr";
+
+  # The id clients send, i.e. what GET /v1/models lists and what Open WebUI,
+  # OpenChamber and OpenCode name in their config. The LLM keeps the name the
+  # llama.cpp router used so the clients' model strings do not have to change.
+  llmServedName = "Qwen4-35B-A3B";
+  embeddingServedName = "embeddinggemma-2";
+  rerankServedName = "qwen3-reranker-0.6b";
+  asrServedName = "qwen3-asr";
+  ttsServedName = "qwen3-tts";
+
+  # Qwen4-35B-A3B's GGUF context_length is 1048576; the stack has always run it
+  # at half that, which is also the limit.context the OpenCode configs declare.
+  llmContext = 524288;
+
+  # Text to speech. The built-in qwen3-tts extension id only offers the Base
+  # variant, which clones voices from a reference recording: every speech
+  # request needs reference_audio and there is no default voice to pick. The
+  # CustomVoice variant instead ships nine fixed speakers, so its weights come
+  # straight from Hugging Face pinned to an immutable commit, and gufo serve
+  # tts detects the variant from the directory. The served model id stays
+  # qwen3-tts; gufo serves the speaker ids in lowercase (aiden, dylan, eric,
+  # ono_anna, ryan, serena, sohee, uncle_fu, vivian) and Open WebUI's
+  # AUDIO_TTS_VOICE names one of them.
+  qwen3TtsRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
+  qwen3TtsRev = "0c0e3051f131929182e2c023b9537f8b1c68adfe";
+
+  # Fetch one file of the pinned snapshot. The commit makes the URL immutable;
+  # the sha256 pins the exact bytes.
+  qwen3TtsFetch = path: sha256: pkgs.fetchurl {
+    url = "https://huggingface.co/${qwen3TtsRepo}/resolve/${qwen3TtsRev}/${path}";
+    inherit sha256;
+    name = lib.last (lib.splitString "/" path);
+  };
+
+  # The repo assembled into one directory, which is what `gufo serve tts
+  # --model` takes. README.md and .gitattributes are not needed to run.
+  qwen3TtsCustomVoice =
+    let
+      files = {
+        "config.json" = "sha256-F6B/UnocJeowtOAjoYRIKiPT4nnWl7HcgbG95JjSnPk=";
+        "generation_config.json" = "sha256-8bkLRRPzs0xihRBJ4kkte0xZQNrxJ2+JyCuO8EEn86o=";
+        "merges.txt" = "sha256-WZurVAdQiHdLFzP96GXVvXR8vMelR8W8EmEOh04m9eM=";
+        "model.safetensors" = "sha256-OLHVlxvb2YK1YczOyYJmmlOwU3w89em9R3jtB7svUTc=";
+        "preprocessor_config.json" = "sha256-793hAi6p12kov3qc1TE5E49bouRm6Dfwj2EFqxrxwRk=";
+        "speech_tokenizer/config.json" = "sha256-7mW7kByHZmSrhwfEhxV6oabuV8ZZabKPteydwhHmgWc=";
+        "speech_tokenizer/configuration.json" = "sha256-a8JtZOtQJLTR2rWlI3GVi0KSVtbJ1ZeH8fUpSlTgzr0=";
+        "speech_tokenizer/model.safetensors" = "sha256-g2t7NX9epD6ImTajcJr2jf43UYgazv5Ozw29MLpXElg=";
+        "speech_tokenizer/preprocessor_config.json" = "sha256-/LOAXll+eG1AZ3BuYC9miFJGQPjTOWeQ4uCbWUL8vfs=";
+        "tokenizer_config.json" = "sha256-3Dwxw72u3VAWOCuzy+BzIwJnda1R9aT7VkUFmSrkpnA=";
+        "vocab.json" = "sha256-yhDX6fs+0YV13R4neiV5wW0QjjLydDloSvoOELFECRA=";
+      };
+    in
+    pkgs.runCommand "qwen3-tts-12hz-1.7b-customvoice" { } ''
+      mkdir -p "$out/speech_tokenizer"
+      ${lib.concatStringsSep "\n" (
+        lib.mapAttrsToList (path: sha: "ln -s ${qwen3TtsFetch path sha} \"$out/${path}\"") files
+      )}
+    '';
 
   # 105 GiB in 4 KiB pages. Caps how much system RAM the iGPU may map, so the
   # CPU keeps the other 23 GiB of this 128 GiB box. The cap is not a
   # reservation: unloaded models leave the RAM with the CPU. Leave the BIOS
   # UMA framebuffer at its minimum (512 MB). A large BIOS carveout is hidden
-  # from the CPU even while every model is unloaded.
+  # from the CPU even while every model is unloaded. gufo reads its GTT budget
+  # from the kernel the same way; `gufo diagnose` warns if this is too low, and
+  # 105 GiB is ample for these five models plus ComfyUI.
   # ttm, not amdttm: nixos-unstable's 6.18 kernel uses in-tree amdgpu.
   # amdttm is the Instinct DKMS module and is ignored on Strix Halo.
   gpuPages = 105 * 1024 * 1024 * 1024 / 4096;
 
-  # TEMPORARY, remove when nixpkgs packages llama.cpp >= b12969
-  # (ggml-org/llama.cpp#33626). nixpkgs llama-cpp 1.1.0 is tag v1.1.0,
-  # commit 171527522610996f5f0acf12334e185156ca8f44. src/llama-vocab.cpp
-  # in that commit has no qwen4 pre-tokenizer, so loading this GGUF
-  # (tokenizer.ggml.pre = qwen4) throws "unknown pre-tokenizer type:
-  # 'qwen4'". Its converter does not register
-  # Qwen4MoeForConditionalGeneration. The package bakes build number
-  # 12774. b12973 is the newest ggml-org build tag that contains that
-  # pull request.
-  #
-  # Only cyclops imports this module, so only cyclops' router uses the
-  # override. homelab-proxmox, thinkpad, and desktop keep nixpkgs llama.cpp.
-  # Vulkan is the Strix Halo path. The nixpkgs package bakes the build
-  # number into preConfigure and the LLAMA_BUILD_* cmake flags, and those
-  # do not follow version, so both are rewritten here. There are no patches.
-  #
-  # npmDeps is the package's own fetchNpmDeps. It follows finalAttrs.src
-  # and finalAttrs.npmRoot, which on this pin is ui/apps/chat (ui/lib/ui
-  # on e713fda). The hash below is that directory of the b12973 src.
-  llamaCppRev = "59b716523f1ba73be12a9f0f51eb4c072b7fa523";
-  llamaCppBuild = "12973";
-  llamaPkg = pkgs.llama-cpp-vulkan.overrideAttrs (old: {
-    version = "b${llamaCppBuild}";
-    src = pkgs.fetchFromGitHub {
-      owner = "ggml-org";
-      repo = "llama.cpp";
-      rev = llamaCppRev;
-      hash = "sha256-sgTY3x8G5wCiMdUd33k+OYpYAS4Z6Z3jnHBx0GTHZrc=";
-    };
-    npmDepsHash = "sha256-ogXf1Ay3TnCLbkMcXVHdZhxL3PzJdlMT+RyXpcy/Qrw=";
-    # Rewrite whichever build number nixpkgs interpolated. A literal
-    # 12359 matched e713fda and misses 12774 on c555305.
-    preConfigure = lib.concatMapStringsSep "\n" (
-      line:
-      let
-        matched = builtins.match "^(.*)LLAMA_BUILD_NUMBER=[0-9]+(.*)$" line;
-      in
-      if matched == null then
-        line
-      else
-        "${builtins.elemAt matched 0}LLAMA_BUILD_NUMBER=${llamaCppBuild}${builtins.elemAt matched 1}"
-    ) (lib.splitString "\n" old.preConfigure);
-    cmakeFlags = map (
-      flag:
-      if lib.hasInfix "LLAMA_BUILD_NUMBER" flag then
-        "-DLLAMA_BUILD_NUMBER=${llamaCppBuild}"
-      else if lib.hasInfix "LLAMA_BUILD_COMMIT" flag then
-        "-DLLAMA_BUILD_COMMIT=${lib.substring 0 7 llamaCppRev}"
-      else
-        flag
-    ) old.cmakeFlags;
-  });
-  # That package ships without embedded UI assets, so GET / is
-  # llama-server's JSON 404. Serve the prebuilt Llama Chat for this build.
-  llamaUi = pkgs.fetchzip {
-    url = "https://huggingface.co/buckets/ggml-org/llama-ui/resolve/b${llamaCppBuild}/dist.tar.gz";
-    hash = "sha256-829CdaI9hlP+GGahqomBjIaGwLfKP+p/QPzirou2qpw=";
-    stripRoot = false;
-  };
-  # Clef's weights are the one exception to "weights stay out of the Nix
-  # store": they are fetched statically through the nix configs, pinned to
-  # exact bytes. nixos-rebuild fetches them once (the store is keyed by
-  # hash), so no ~7 GB download lands on a first Jev call. The sha256
-  # values are the LFS hashes of the files in ggml-org/Clef-Flash-GGUF at
-  # the time of writing; a repo re-conversion fails the build here rather
-  # than drifting silently the way a main-branch download would.
-  clefFlashGguf = pkgs.fetchurl {
-    url = "https://huggingface.co/ggml-org/Clef-Flash-GGUF/resolve/main/Clef-Flash-Q4_K_M.gguf";
-    hash = "sha256-7vKWjCOKgNSdNAQw8iQQ6j25k0rRxv2yM6UDy/mptU4=";
-  };
-  clefFlashMmproj = pkgs.fetchurl {
-    url = "https://huggingface.co/ggml-org/Clef-Flash-GGUF/resolve/main/mmproj-Clef-Flash-Q8_0.gguf";
-    hash = "sha256-ndi8J59X0zsGl9TQ/pAP51GiTJ49MKuQlp1HFP/Aci0=";
-  };
-  # Router children inherit nothing we don't want them to share, so context
-  # and modality flags are per section. Section names are the model ids.
-  gpu = {
-    n-gpu-layers = 99;
-    flash-attn = "on";
-    fit = "on";
-    # Leave 4 GiB of device memory for the desktop compositor and RADV.
-    fit-target = 4096;
-  };
-
-  # Router mode lists three sources (server_models::load_models). This host
-  # sets no --models-dir. The other two are this file and the Hugging Face
-  # cache at LLAMA_CACHE. load_from_cache names each cached model
-  # "<user>/<repo>:<quant>". A split GGUF is one row: common_list_cached_models
-  # keeps a file only when its split index is 1 (is_listed_model) and tags it
-  # from the filename. Later shards are not rows. A section name such as
-  # Qwen4-35B-A3B does not match that, so both rows stay until dedup. Llama
-  # Chat shows "Qwen4-35B-A3B" and "ggml-org/Qwen4-35B-A3B-GGUF" with tag Q4_K_M.
-  #
-  # dedup-cache-models is a preset key, not a llama-server flag
-  # (is_preset_only, added only by common_params_add_preset_options).
-  # The [*] section is copied onto every preset. load_models then hides a
-  # cache row from GET /models and GET /v1/models when that row's resolved
-  # file is the preset's hf-file. For a split, both sides are the first
-  # shard: the preset names it, and the cache row's find_best_model skips
-  # every later shard. The preset id stays. Downloads still use LLAMA_CACHE.
-  # A hidden id still loads if a client asks for it.
-  #
-  # A missing hf-file does not remove the preset. get_hf_plan requires an
-  # exact path in the repo tree, logs that the file is not there, and
-  # returns no files. The child then exits with an empty model path. The
-  # preset stays on GET /models and the load fails.
-  modelsPreset = (pkgs.formats.ini { }).generate "llama-cpp-models-preset.ini" {
-    "*" = {
-      dedup-cache-models = true;
-    };
-    # hf-file selects the weight name. The colon tag on hf-repo is a quant
-    # name, not a git commit, so these lines follow the repo's main branch.
-    # The repo was recreated on 2026-12-04. The single-file Q4_K_M is gone.
-    # The weights are three shards from --no-tensor-first-split (the first
-    # shard is metadata only). b12973 common/download.cpp get_hf_plan matches
-    # hf-file exactly, then get_split_files downloads every shard with that
-    # prefix and count. The primary path has to be the first shard:
-    # llama-model-loader.cpp rejects a split whose split.no is not 0, and
-    # opens the siblings next to that file. Naming a later shard, or the
-    # old unsplit name, does not load this model.
-    # mmproj-url is the Q8_0 projector published with that conversion.
-    # Auto-download would not select a file we have not named. MTP is a
-    # separate sidecar (--no-mtp on the trunk). This preset does not load it.
-    "Qwen4-35B-A3B" = gpu // {
-      hf-repo = "ggml-org/Qwen4-35B-A3B-GGUF";
-      hf-file = "Qwen4-35B-A3B-Q4_K_M-00001-of-00003.gguf";
-      mmproj-url = "https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-Q8_0.gguf";
-      # Chat template from the GGUF. The Q8_0 projector is what accepts images.
-      jinja = true;
-      # RAM prompt cache. b12973 still copies slot state in prompt_save
-      # through llama_state_seq_get_data_ext. On Vulkan in v1.1.0 that
-      # reached ggml_backend_tensor_get with a KV view whose data is NULL
-      # and aborted. cache-ram 0 does not create the cache, and init then
-      # disables cache-idle-slots, which requires cache-ram. The slot still
-      # reuses its own KV prefix.
-      cache-ram = 0;
-      # GGUF qwen4exp.context_length is 1048576. The preset does not use it.
-      # 30 of 40 layers are Gated DeltaNet (fixed F32 state). The other 10
-      # are full attention (2 KV heads, head dim 256) plus a QSA indexer
-      # key cache (1 head, 128 * 2). q8_0 is 34 bytes per 32 values.
-      # At 524288 that attention cache plus 4 sequences of linear state is
-      # 7394951168 bytes. The reserved compute graph is one ubatch (512),
-      # not this context: flash attention and QSA do not build an n_ctx
-      # score matrix. An explicit ctx-size is not reduced by --fit.
-      # The child server still uses llama.cpp's auto slot count: n_parallel
-      # -1 becomes 4 slots with kv-unified, one shared KV pool of this size.
-      # The GGUF already stores the thinking-mode sampling metadata
-      # (temp 1.0, top_p 0.95, top_k 20). This preset does not override it.
-      ctx-size = 524288;
-      # q8_0 V requires Flash Attention. flash-attn is already on.
-      # Head dim 256 divides the q8_0 block size of 32.
-      cache-type-k = "q8_0";
-      cache-type-v = "q8_0";
-    };
-    # Clef answers /v1/systemone. A clef child does not serve chat completions.
-    # No KV cache: the whole prompt is one forward pass and cannot be chunked
-    # (can_split is false for a non-causal decision task), so the prompt has
-    # to fit in a single ubatch. There are no RoPE scaling keys.
-    # The projector is what accepts images on that endpoint.
-    #
-    # batch-size and ubatch-size stay at 4096, not at clef.context_length.
-    # An earlier preset matched both to the context length (262144) on the
-    # theory that the whole prompt is one forward pass; that is what broke
-    # every Clef load: the compute graph for a 262144-token ubatch reserves
-    # about 4.75 TiB (ggml_gallocr_reserve_n_impl: failed to allocate
-    # Vulkan_Host buffer of size 5218382229504, then graph_reserve: failed
-    # to allocate compute buffers) and the child exits before serving, which
-    # the router reports as "model name=Clef failed to load". 4096 was
-    # verified on this machine with the router's own flags: the child loads
-    # in a few seconds, answers the /v1/systemone probe in well under the
-    # 4 s Jev timeout, and sits next to Qwen4 at about 41 GiB of the 105 GiB
-    # GTT cap. A prompt larger than the ubatch fails fast with HTTP 500
-    # "input ... is too large to process" instead of hanging, and
-    # OpenChamber then falls back to asking the user. The image token budget
-    # is capped at ubatch/2 (2048 here); Jev requests carry images as text,
-    # so that does not matter in practice.
-    #
-    # The section stays named "Clef": OpenChamber pins its Jev decision model
-    # to this id (OPENCHAMBER_JEV_URL and OPENCHAMBER_JEV_MODEL in
-    # configurations/cyclops/openchamber.nix) and the router keys a
-    # /v1/systemone request by the preset name. Renaming would break the pin.
-    #
-    # The weights are Clef-Flash (Cloudflare/clef-flash, ~9B, Q4_K_M is
-    # 6.7 GB) rather than full Clef (ggml-org/Clef-GGUF, ~27B, Q4_K_M is
-    # 19.5 GB): the smaller model leaves room under the 4 s Jev budget, and
-    # it is the variant the operator chose to run. Both repos publish the
-    # same decision_type (clef) and context_length (262144). Unlike the
-    # other presets, these files are not downloaded on first use: the
-    # clefFlashGguf/clefFlashMmproj fetchurl derivations fetch them at
-    # build time (pinned sha256) and model/mmproj name the store paths, so
-    # the first Clef call only waits for the model to load, not for ~7 GB
-    # to download.
-    Clef = gpu // {
-      model = "${clefFlashGguf}";
-      mmproj = "${clefFlashMmproj}";
-      ctx-size = 262144;
-      batch-size = 4096;
-      ubatch-size = 4096;
-    };
-    # Qwen's llama.cpp example: --embedding --pooling last -ub 8192.
-    # GGUF qwen3.context_length is 40960. rope_scaling is null and there
-    # is no sliding window. The ubatch stays 8192; the KV cache holds the rest.
-    "Qwen3-Embedding-4B" = gpu // {
-      hf-repo = "Qwen/Qwen3-Embedding-4B-GGUF";
-      hf-file = "Qwen3-Embedding-4B-Q8_0.gguf";
-      embedding = true;
-      pooling = "last";
-      no-mmproj = true;
-      ctx-size = 40960;
-      batch-size = 8192;
-      ubatch-size = 8192;
-      # Same q8_0 KV cache as Qwen4-35B-A3B. Head dim 128 divides the block size.
-      cache-type-k = "q8_0";
-      cache-type-v = "q8_0";
-    };
-    # Voices ship inside the mmproj. Default voice is the model's own default.
-    # GGUF kokoro.context_length. The position table has this many rows.
-    # Attention is non-causal and there is no KV cache, so one segment
-    # has to fit in the ubatch. Text above 510 phonemes is split.
-    # tts-voice is a llama-server flag (LLAMA_EXAMPLE_SERVER). The mmproj
-    # stores the voices, so /v1/audio/speech selects one by name and does
-    # not need a speaker clip.
-    "Kokoro-82M" = {
-      hf-repo = "ggml-org/Kokoro-82M-GGUF";
-      hf-file = "Kokoro-82M-F32.gguf";
-      mmproj-url = "https://huggingface.co/ggml-org/Kokoro-82M-GGUF/resolve/main/mmproj-Kokoro-82M-F16.gguf";
-      tts-voice = "af_heart";
-      n-gpu-layers = 99;
-      fit = "off";
-      ctx-size = 512;
-      batch-size = 512;
-      ubatch-size = 512;
-    };
-    # qwen3vl.context_length in Qwen3-ASR-1.7B-Q8_0.gguf is 65536.
-    # That file has no rope.scaling key. Head dim is 128, so q8_0 KV is
-    # valid with flash-attn (set in gpu above). jinja applies the GGUF chat
-    # template from llama.cpp v1.1.0, which includes PR 32571.
-    "Qwen3-ASR-1.7B" = gpu // {
-      hf-repo = "ggml-org/Qwen3-ASR-1.7B-GGUF";
-      hf-file = "Qwen3-ASR-1.7B-Q8_0.gguf";
-      mmproj-url = "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/main/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf";
-      jinja = true;
-      ctx-size = 65536;
-      cache-type-k = "q8_0";
-      cache-type-v = "q8_0";
-    };
-  };
-
   logo = name: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${name}.png";
 
-  # Same TLS shape as common/proxy.nix's localProxy. Each vhost still
-  # proxies to 127.0.0.1. llama-server answers there because it binds 0.0.0.0.
+  # Same TLS shape as common/proxy.nix's localProxy. Each vhost still proxies
+  # to 127.0.0.1. The gufo LLM binds 0.0.0.0, so nginx can also reach it there,
+  # but the vhost points at loopback like the others.
   #
   # proxy.nix sets services.nginx.recommendedProxySettings. These locations
-  # leave that default on. proxyWebsockets adds Upgrade and Connection in
-  # the location, and nginx then ignores proxy_set_header inherited from
-  # the http block. The location's own recommended-proxy include is what
-  # sends Host, X-Real-IP, and X-Forwarded-* exactly once. extraConfig does
-  # not repeat them.
+  # leave that default on. proxyWebsockets adds Upgrade and Connection in the
+  # location, and nginx then ignores proxy_set_header inherited from the http
+  # block. The location's own recommended-proxy include is what sends Host,
+  # X-Real-IP, and X-Forwarded-* exactly once. extraConfig does not repeat them.
   #
-  # proxy_buffering off and the hour-long timeouts are for SSE. A generation
-  # or a transcription must not be buffered or cut off at the http-level 60s.
+  # proxy_buffering off and the hour-long timeouts are for SSE. A generation or
+  # a transcription must not be buffered or cut off at the http-level 60s.
   proxyLocation = port: {
     proxyPass = "http://127.0.0.1:${toString port}";
     proxyWebsockets = true;
@@ -317,10 +167,10 @@ let
     useACMEHost = baseDomain;
     locations."/" = proxyLocation port;
   };
-  # The nginx module's client_max_body_size is 10m. That rejects an Open
-  # WebUI upload and a llama.cpp transcription before the service sees them.
-  # 1024m covers a long wav (48 kHz stereo 16-bit is about 576 MB per hour)
-  # and a large document. Other vhosts stay at 10m.
+  # The nginx module's client_max_body_size is 10m. That rejects an Open WebUI
+  # upload and a multimodal chat request with large images before the service
+  # sees them. 1024m covers a long wav and a large document. Other vhosts stay
+  # at 10m.
   largeUploadProxy =
     port:
     localProxy port
@@ -328,6 +178,74 @@ let
       extraConfig = ''
         client_max_body_size 1024m;
       '';
+    };
+
+  # One `gufo serve` unit. The command line follows gufo's documented shape
+  # `gufo serve [server options] <modality> [model options]`: --host/--port
+  # before the modality, --model/--served-model-name and the modality options
+  # after it. modality is one of llm, embedding, rerank, asr, tts. extraArgs
+  # carries the LLM-only flags (--speculative, --sessions, --context).
+  gufoService =
+    {
+      port,
+      modality,
+      model,
+      servedModelName,
+      host ? "127.0.0.1",
+      extraArgs ? [ ],
+    }:
+    {
+      description = "gufo ${modality} server (${servedModelName})";
+      # Wait for the weights to be on disk, but do not hard-require the unit:
+      # once downloaded the models persist in /var/lib/gufo, so a server whose
+      # weights already exist should start even if a later sync had a hiccup.
+      after = [ "gufo-models.service" ];
+      wants = [ "gufo-models.service" ];
+      wantedBy = [ "multi-user.target" ];
+      environment = {
+        HOME = gufoStateDir;
+        GUFO_MODELS_DIR = gufoModelsDir;
+      };
+      serviceConfig = {
+        User = gufoUser;
+        Group = gufoGroup;
+        # /dev/dri (render) and /dev/kfd for the GPU.
+        SupplementaryGroups = [
+          "render"
+          "video"
+        ];
+        # gufo exits 75 (device_lost) when the GPU driver resets, and
+        # --stall-timeout-ms would turn a hung GPU into the same exit; either
+        # way a supervisor must restart it. The docs recommend exactly this.
+        Restart = "on-failure";
+        RestartSec = 15;
+        # Loading a model, especially from cold GTT, can take a while.
+        TimeoutStartSec = "infinity";
+        # gufo mlocks GPU buffers; the kernel default RLIMIT_MEMLOCK is 8 MiB.
+        LimitMEMLOCK = "infinity";
+        # ROCm, same W^X posture the llama.cpp unit needed on this GPU.
+        MemoryDenyWriteExecute = false;
+        # NixOS emits one ExecStart= line per list element, and systemd only
+        # allows more than one for Type=oneshot ("Service has more than one
+        # ExecStart= setting ... Refusing"). Escape the whole command into a
+        # single string so the unit gets exactly one ExecStart= line.
+        ExecStart = lib.escapeShellArgs (
+          [
+            gufoBin
+            "serve"
+            "--host"
+            host
+            "--port"
+            (toString port)
+            modality
+            "--model"
+            model
+            "--served-model-name"
+            servedModelName
+          ]
+          ++ extraArgs
+        );
+      };
     };
 in
 {
@@ -346,20 +264,12 @@ in
     {
       assertions = [
         {
-          assertion = config.services.llama-cpp.settings.host == "0.0.0.0";
-          message = "ai-stack llama.cpp must listen on 0.0.0.0 so the LAN and the nginx localhost proxy can both reach it";
-        }
-        {
-          assertion = config.services.llama-cpp.openFirewall == false;
-          message = "ai-stack llama.cpp must not open its port on every interface";
-        }
-        {
-          assertion = !(lib.elem llamaPort config.networking.firewall.allowedTCPPorts);
-          message = "ai-stack llama.cpp port must not be in allowedTCPPorts";
-        }
-        {
           assertion = config.networking.firewall.backend == "iptables";
-          message = "ai-stack llama.cpp LAN rule is an iptables extraCommands rule";
+          message = "ai-stack gufo LLM LAN rule is an iptables extraCommands rule";
+        }
+        {
+          assertion = !(lib.elem llmPort config.networking.firewall.allowedTCPPorts);
+          message = "ai-stack gufo LLM port must not be in allowedTCPPorts; the LAN rule below gates it";
         }
       ];
 
@@ -370,85 +280,143 @@ in
 
       hardware.graphics.enable = true;
 
-      services.llama-cpp = {
-        enable = true;
-        package = llamaPkg;
-        # 0.0.0.0 keeps 127.0.0.1 working for nginx and Open WebUI.
-        # No api-key. The firewall, not the server, limits who can connect.
-        # openFirewall would accept 8080 on every interface, including wg0.
-        openFirewall = false;
-        settings = {
-          host = "0.0.0.0";
-          port = llamaPort;
-          # Keep Qwen4-35B-A3B (chat, with its mmproj), Qwen3-Embedding-4B, and
-          # Kokoro loaded together. Clef and Qwen3-ASR-1.7B are the other
-          # presets. A request for either one unloads the idle model with the
-          # oldest last_used. Speech to text waits for that load when
-          # Qwen3-ASR-1.7B is not already resident.
-          #
-          # llama.cpp b12973 (this router's llama-cpp) does not refuse a
-          # preset past models-max. server_models_sched::tick calls pick_victim
-          # (tools/server/server-models-sched.cpp) and unloads the idle model
-          # with the oldest last_used, which is LRU. pick_victim skips a
-          # model whose req_count is not 0, so an in-flight proxied request
-          # is not unloaded. ensure_model_ready waits on the queue until a
-          # request ends and tick runs again. models-memory-margin stays at
-          # its default of 0, so only this count applies.
-          models-max = 3;
-          models-preset = modelsPreset;
-          path = llamaUi;
+      # gufo's prebuilt package and its ROCm 10.1 / gfx1151 closure are not on
+      # cache.nixos.org; they live on gufo.cachix.org. Trust that substituter
+      # system-wide (it lands in the generated /etc/nix/nix.conf) so rebuilds
+      # fetch gufo prebuilt instead of building the GPU stack from source. The
+      # flake's nixConfig declares the same substituter; nix.conf does not exist
+      # with these settings until the first rebuild that includes gufo, so that
+      # one rebuild must trust the flake config:
+      #   sudo nixos-rebuild switch --flake .#cyclops --accept-flake-config
+      # After it activates, nix.conf carries the substituter and later rebuilds
+      # (including scripts/rebuild.sh) need no flag. This mirrors gufo's own
+      # install note: accept the flake config, or add the substituter system-wide.
+      nix.settings = {
+        extra-substituters = [ "https://gufo.cachix.org" ];
+        extra-trusted-public-keys = [
+          "gufo.cachix.org-1:rfZe3n4lHINgyoACKzs5EthIZmBNvEyCCtufUpth0PE="
+        ];
+      };
+
+      # The gufo service account. It owns /var/lib/gufo (state and model
+      # weights) and joins render/video through each unit's SupplementaryGroups.
+      users.groups.${gufoGroup} = { };
+      users.users.${gufoUser} = {
+        isSystemUser = true;
+        group = gufoGroup;
+        home = gufoStateDir;
+        createHome = true;
+      };
+
+      systemd.tmpfiles.rules = [
+        "d ${gufoStateDir} 0750 ${gufoUser} ${gufoGroup} -"
+        "d ${gufoModelsDir} 0750 ${gufoUser} ${gufoGroup} -"
+      ];
+
+      # Provision the weights before any server starts. Idempotent: gufo skips
+      # files that are already present and pinned to the same revision.
+      systemd.services.gufo-models = {
+        description = "Install gufo model weights";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        wantedBy = [ "multi-user.target" ];
+        before = [
+          "gufo-llm.service"
+          "gufo-embedding.service"
+          "gufo-rerank.service"
+          "gufo-asr.service"
+          "gufo-tts.service"
+        ];
+        environment = {
+          HOME = gufoStateDir;
+          GUFO_MODELS_DIR = gufoModelsDir;
         };
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = gufoUser;
+          Group = gufoGroup;
+          # The first run downloads ~26 GiB across the four extension models;
+          # the TTS weights ship in the Nix store (qwen3TtsCustomVoice).
+          TimeoutStartSec = "infinity";
+        };
+        script = ''
+          set -eu
+          mkdir -p "$GUFO_MODELS_DIR"
+          ${gufoBin} model install ${llmModel}
+          ${gufoBin} model install ${embeddingModel}
+          ${gufoBin} model install ${rerankModel}
+          ${gufoBin} model install ${asrModel}
+        '';
+      };
+
+      # Chat, images, tools and structured output. The only unit bound beyond
+      # loopback: the LAN iptables rule below is what limits who can reach it.
+      systemd.services.gufo-llm = gufoService {
+        port = llmPort;
+        host = "0.0.0.0";
+        modality = "llm";
+        model = llmModel;
+        servedModelName = llmServedName;
+        # MTP drafting uses the head built into the Q4 weights, so no separate
+        # draft file. Two sessions let Open WebUI and OpenCode run concurrently;
+        # each reserves a full llmContext of KV cache.
+        extraArgs = [
+          "--speculative"
+          "mtp"
+          "--sessions"
+          "2"
+          "--context"
+          (toString llmContext)
+        ];
+      };
+
+      # Document RAG embeddings for Open WebUI.
+      systemd.services.gufo-embedding = gufoService {
+        port = embeddingPort;
+        modality = "embedding";
+        model = embeddingModel;
+        servedModelName = embeddingServedName;
+      };
+
+      # Relevance re-ranking. Served for clients that speak the rerank API
+      # (/v1/rerank and friends); Open WebUI does not call it by default.
+      systemd.services.gufo-rerank = gufoService {
+        port = rerankPort;
+        modality = "rerank";
+        model = rerankModel;
+        servedModelName = rerankServedName;
+      };
+
+      # Speech to text for Open WebUI's microphone.
+      systemd.services.gufo-asr = gufoService {
+        port = asrPort;
+        modality = "asr";
+        model = asrModel;
+        servedModelName = asrServedName;
+      };
+
+      # Text to speech for Open WebUI's speaker button. The model is the
+      # CustomVoice directory in the Nix store (qwen3TtsCustomVoice), not a
+      # downloaded extension model, so the weights are present before the
+      # unit starts; the shared helper still orders it after the gufo-models
+      # oneshot, which is harmless.
+      systemd.services.gufo-tts = gufoService {
+        port = ttsPort;
+        modality = "tts";
+        model = qwen3TtsCustomVoice;
+        servedModelName = ttsServedName;
       };
 
       # Cyclops uses the iptables firewall (nftables is off). Loopback is a
       # trusted interface, so nginx on 127.0.0.1:8080 is accepted before this
-      # rule. New connections to 8080 are accepted only from 192.168.1.0/24
-      # and not when they arrive on wg0. IPv6 has no matching allow rule.
+      # rule. New connections to the LLM port are accepted only from
+      # 192.168.1.0/24 and not when they arrive on wg0. IPv6 has no matching
+      # allow rule. The auxiliary model servers are loopback-only and need no
+      # rule.
       networking.firewall.extraCommands = ''
-        iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString llamaPort} -j nixos-fw-accept
+        iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString llmPort} -j nixos-fw-accept
       '';
-
-      systemd.services.llama-cpp = {
-        # The router downloads a model on first use. Wait until the network
-        # can resolve Hugging Face. The NixOS module already sets
-        # LLAMA_CACHE=/var/cache/llama-cpp and CacheDirectory=llama-cpp.
-        after = [ "network-online.target" ];
-        wants = [ "network-online.target" ];
-        environment = {
-          # Wiki workaround for the Mesa shader cache under DynamicUser.
-          XDG_CACHE_HOME = "/var/cache/llama-cpp";
-          MESA_SHADER_CACHE_DIR = "/var/cache/llama-cpp";
-        };
-        serviceConfig = {
-          RestartSec = lib.mkForce 15;
-          TimeoutStartSec = "infinity";
-          SupplementaryGroups = [
-            "render"
-            "video"
-          ];
-          # The module denies W^X and remaps users. RADV needs both to compile
-          # shaders and open /dev/dri.
-          MemoryDenyWriteExecute = lib.mkForce false;
-          PrivateUsers = lib.mkForce false;
-          # ggml_vk_host_malloc asks Vulkan for host-visible, host-coherent
-          # memory. On one device, a failed vkAllocateMemory is the log line
-          # "ggml_vulkan: Failed to allocate pinned memory", and llama.cpp
-          # then copies through an unpinned CPU buffer (prompt processing
-          # around 16 tok/s). RADV pins that host memory with mlock. The
-          # kernel default RLIMIT_MEMLOCK is 8 MiB (MLOCK_LIMIT). The nixpkgs
-          # module does not set LimitMEMLOCK, so a plain assignment is enough
-          # (no mkForce). infinity does not need CAP_IPC_LOCK, and the
-          # module's empty CapabilityBoundingSet stays empty.
-          #
-          # systemd 262's SystemCallFilter @system-service includes @memlock
-          # (mlock, mlock2, mlockall). ~@privileged does not list those, so
-          # the syscall is already allowed. PrivateDevices is false in the
-          # module. DynamicUser stays; it does not clear this rlimit, and a
-          # router child inherits it. PrivateUsers is already off above, so
-          # this is not a user namespace with its own memlock ceiling.
-          LimitMEMLOCK = "infinity";
-        };
-      };
 
       services.open-webui = {
         enable = true;
@@ -463,40 +431,59 @@ in
           WEBUI_URL = "https://openwebui.${baseDomain}";
           ENABLE_OLLAMA_API = "False";
           ENABLE_OPENAI_API = "True";
-          OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llamaPort}/v1";
+          # Chat runs against the gufo LLM unit. gufo ignores API keys; the
+          # firewall, not a key, limits who can connect.
+          OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llmPort}/v1";
           OPENAI_API_KEY = "local";
           # Nix stays the source of truth. These are ConfigVars, so a saved
           # database row would otherwise ignore later changes to this file.
           ENABLE_PERSISTENT_CONFIG = "False";
-          # Chat default and the model used for titles and other tasks.
-          # Clef, the embedding model, Kokoro, and Qwen3-ASR are also
-          # listed by the router. They are not chat models.
-          DEFAULT_MODELS = "Qwen4-35B-A3B";
-          TASK_MODEL = "Qwen4-35B-A3B";
-          # Document RAG uses the same router. Engine "openai" skips the
-          # bundled sentence-transformers download.
+          # Chat default and the model used for titles and other tasks. The
+          # embedding, rerank, ASR and TTS servers are separate units and are
+          # not chat models.
+          DEFAULT_MODELS = llmServedName;
+          TASK_MODEL = llmServedName;
+          # Document RAG uses the gufo EmbeddingGemma 2 unit. Engine "openai"
+          # skips the bundled sentence-transformers download. EmbeddingGemma 2
+          # was trained with task prefixes; Open WebUI sends none, so retrieval
+          # still works at slightly lower quality. Set
+          # RAG_EMBEDDING_MODEL_AUTO_UPDATE to False to keep the id stable.
           RAG_EMBEDDING_ENGINE = "openai";
-          RAG_EMBEDDING_MODEL = "Qwen3-Embedding-4B";
-          RAG_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llamaPort}/v1";
+          RAG_EMBEDDING_MODEL = embeddingServedName;
+          RAG_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString embeddingPort}/v1";
           RAG_OPENAI_API_KEY = "local";
           RAG_EMBEDDING_MODEL_AUTO_UPDATE = "False";
           # Open WebUI 0.13.4 reads these names (backend/open_webui/config.py).
-          # The default request format is multipart. It posts to
-          # {base}/audio/transcriptions with a model field and a file field.
-          # The model value is the router preset name.
+          # Speech to text posts multipart audio to the gufo ASR unit's
+          # /v1/audio/transcriptions with this model id.
           AUDIO_STT_ENGINE = "openai";
-          AUDIO_STT_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llamaPort}/v1";
+          AUDIO_STT_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString asrPort}/v1";
           AUDIO_STT_OPENAI_API_KEY = "local";
-          AUDIO_STT_MODEL = "Qwen3-ASR-1.7B";
+          AUDIO_STT_MODEL = asrServedName;
+          # Text to speech uses the gufo Qwen3-TTS unit serving the
+          # CustomVoice variant (qwen3TtsCustomVoice). AUDIO_TTS_VOICE names
+          # one of the checkpoint's nine speakers; gufo serves their ids in
+          # lowercase. If speech fails, list what the server actually offers
+          # with `curl http://127.0.0.1:${toString ttsPort}/v1/audio/voices`
+          # and set this to one of those names.
           AUDIO_TTS_ENGINE = "openai";
-          AUDIO_TTS_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llamaPort}/v1";
+          AUDIO_TTS_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString ttsPort}/v1";
           AUDIO_TTS_OPENAI_API_KEY = "local";
-          AUDIO_TTS_MODEL = "Kokoro-82M";
-          # Kokoro rejects OpenAI voice names such as alloy.
-          AUDIO_TTS_VOICE = "af_heart";
-          # llama.cpp serves wav and pcm, not mp3.
+          AUDIO_TTS_MODEL = ttsServedName;
+          AUDIO_TTS_VOICE = "ryan";
+          # gufo serves wav and pcm, not mp3. The voice is pinned here too
+          # because Open WebUI 0.13.4 cannot parse gufo's /v1/audio/voices
+          # response (it expects a list of {id, name} objects, gufo answers
+          # with a list of id strings, and the parse error falls back to
+          # OpenAI's default voices). The Read-aloud panel therefore offers
+          # voices gufo rejects, and its selection rides in the request
+          # payload, which wins over AUDIO_TTS_VOICE. The params merge is
+          # the last write into the payload, so pinning voice here is what
+          # actually reaches gufo. Drop this once Open WebUI parses gufo's
+          # shape; until then the panel's voice choice is cosmetic.
           AUDIO_TTS_OPENAI_PARAMS = builtins.toJSON {
             response_format = "wav";
+            voice = "ryan";
           };
           # Open WebUI 0.13.4 (this nixpkgs pin) reads these names.
           # The query URL is the local server. This version still accepts
@@ -506,15 +493,11 @@ in
           SEARXNG_QUERY_URL = "http://127.0.0.1:${toString searxPort}/search?q=<query>";
           # Per-chat toggle. 0.13.4 has no env var that only flips it.
           # Chat.svelte sets webSearchEnabled when every selected model's
-          # meta.defaultFeatureIds contains "web_search"
-          # (src/lib/components/chat/Chat.svelte, defaultFeature).
+          # meta.defaultFeatureIds contains "web_search".
           # utils/models.py copies models.default_metadata onto a model
-          # that does not already set that key (config.py DEFAULT_CONFIG).
-          # The key is persistent: a config-table row overrides the env
-          # while ENABLE_PERSISTENT_CONFIG stays at its default of True.
-          # It is False above, so this env is what the process reads.
-          # A workspace model that saved its own defaultFeatureIds keeps
-          # that list. A new chat is what picks this up.
+          # that does not already set that key. The key is persistent, but
+          # ENABLE_PERSISTENT_CONFIG is False above, so this env is what the
+          # process reads. A new chat is what picks this up.
           DEFAULT_MODEL_METADATA = builtins.toJSON {
             defaultFeatureIds = [ "web_search" ];
           };
@@ -530,13 +513,8 @@ in
       # The limiter stays off. Browsers reach this host through nginx, and
       # the limiter answered those with HTTP 429. Open WebUI calls
       # 127.0.0.1. Nothing here is public. redisCreateLocally and
-      # limiterSettings existed only for that limiter: the NixOS module
-      # starts Redis and sets valkey.url when redisCreateLocally is true
-      # (nixos/modules/services/networking/searx.nix). SearXNG's own
-      # default valkey.url is false, and limiter.initialize returns before
-      # it requires Valkey when limiter and public_instance are both false.
-      # search.formats stays html and json. Open WebUI requests format=json.
-      # That list is not a limiter setting.
+      # limiterSettings existed only for that limiter. search.formats stays
+      # html and json. Open WebUI requests format=json.
       services.searx = {
         enable = true;
         package = pkgs.searxng;
@@ -570,18 +548,24 @@ in
 
       systemd.services.open-webui = {
         after = [
-          "llama-cpp.service"
+          "gufo-llm.service"
+          "gufo-embedding.service"
+          "gufo-asr.service"
+          "gufo-tts.service"
           "searx.service"
         ];
-        # pydub transcodes Kokoro's wav to mp3 and shells out to ffmpeg.
+        # pydub transcodes the TTS wav to mp3 and shells out to ffmpeg.
         path = [ pkgs.ffmpeg-headless ];
       };
 
       services.nginx.virtualHosts = {
-        "llama.${baseDomain}" = largeUploadProxy llamaPort;
+        # The gufo LLM. Renamed from the old llama.* vhost; the wildcard cert
+        # covers it. Only the LLM is proxied: the other model servers are
+        # loopback-only and have no public vhost.
+        "gufo.${baseDomain}" = largeUploadProxy llmPort;
         # /ws/socket.io is the socket.io path in Open WebUI 0.13.4
-        # (src/routes/+layout.svelte). The same proxy location as /
-        # keeps the upgrade, the SSE timeouts, and the forwarded headers.
+        # (src/routes/+layout.svelte). The same proxy location as / keeps the
+        # upgrade, the SSE timeouts, and the forwarded headers.
         "openwebui.${baseDomain}" = lib.recursiveUpdate (largeUploadProxy openWebuiPort) {
           locations."/ws/socket.io" = proxyLocation openWebuiPort;
         };
@@ -599,9 +583,9 @@ in
           icon = "fas fa-brain";
           items = [
             {
-              name = "llama.cpp";
-              logo = "https://cdn.jsdelivr.net/gh/selfhst/icons/png/llama-cpp-light.png";
-              url = "https://llama.${baseDomain}";
+              name = "Gufo";
+              icon = "fas fa-robot";
+              url = "https://gufo.${baseDomain}";
             }
             {
               name = "Open WebUI";
@@ -629,24 +613,20 @@ in
     }
     (lib.mkIf (cfg.hfTokenKey != null) {
       sops.secrets.${cfg.hfTokenKey} = { };
-      users.groups.llama-hf = { };
+      users.groups.gufo-hf = { };
+      users.users.${gufoUser}.extraGroups = [ "gufo-hf" ];
       sops.templates."huggingface.env" = {
-        group = "llama-hf";
+        group = "gufo-hf";
         mode = "0440";
         content = ''
           HF_TOKEN=${config.sops.placeholder.${cfg.hfTokenKey}}
           HUGGING_FACE_HUB_TOKEN=${config.sops.placeholder.${cfg.hfTokenKey}}
         '';
       };
-      # DynamicUser can read the file through this group. llama.cpp reads
-      # HF_TOKEN. Every router model, including Qwen3-ASR-1.7B, uses that path.
-      systemd.services.llama-cpp.serviceConfig = {
+      # gufo model install reads HF_TOKEN for gated files and higher rate
+      # limits. The provisioning unit is the only one that downloads.
+      systemd.services.gufo-models = {
         EnvironmentFile = [ config.sops.templates."huggingface.env".path ];
-        SupplementaryGroups = lib.mkForce [
-          "render"
-          "video"
-          "llama-hf"
-        ];
       };
     })
   ];
