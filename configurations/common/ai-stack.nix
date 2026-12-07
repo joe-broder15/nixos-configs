@@ -402,10 +402,13 @@ in
 
       # Cyclops uses the iptables firewall (nftables is off). Loopback is a
       # trusted interface, so nginx on 127.0.0.1:8080 is accepted before this
-      # rule. New connections to 8080 are accepted only from 192.168.1.0/24
-      # and not when they arrive on wg0. IPv6 has no matching allow rule.
+      # rule. New connections to 8080 are accepted from 192.168.1.0/24 (not
+      # when they arrive on wg0) and from the tailnet on tailscale0
+      # (common/tailscale.nix): the router has no api-key, so every tailnet
+      # member can use it. IPv6 has no matching allow rule.
       networking.firewall.extraCommands = ''
         iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString llamaPort} -j nixos-fw-accept
+        iptables -A nixos-fw -i tailscale0 -p tcp --dport ${toString llamaPort} -j nixos-fw-accept
       '';
 
       systemd.services.llama-cpp = {
