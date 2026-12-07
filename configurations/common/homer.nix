@@ -64,6 +64,12 @@ in
               logo = logo "router";
               url = "http://192.168.1.1";
             }
+            {
+              # Tailscale admin console; external site, not self-hosted/proxied.
+              name = "Tailscale";
+              logo = logo "tailscale";
+              url = "https://login.tailscale.com/admin";
+            }
           ];
         }
       ];
