@@ -79,6 +79,12 @@ That command uses your personal key at `~/.config/sops/age/keys.txt`. Create one
 - DDNS Updater: `https://ddns.local.clubtropicalexcellent.vip`
 - Proxmox: `https://proxmox.local.clubtropicalexcellent.vip`
 
+## Tailscale
+
+`configurations/common/tailscale.nix` joins thinkpad, desktop, and cyclops to the tailnet on every boot. The module points `services.tailscale.authKeyFile` at the sops key `tailscale/auth_key` in `secrets/common.yaml`; the pinned nixpkgs' `tailscaled-autoconnect` unit sends the key only while the node state needs login, so a reusable, preauthorized key makes joining fully automatic — no `tailscale up` in a browser. Node state lives in `/var/lib/tailscale/tailscaled.state` and survives rebuilds, and the stable `100.x` addresses and MagicDNS names (`thinkpad-nixos`, `desktop-nixos`, `cyclops`) come with it. SSH (22) is already open on every host, and cyclops additionally accepts the gufo LLM server's 8080 on `tailscale0` (see Cyclops models). Homelab-proxmox does not import the module yet.
+
+To join a tailnet for the first time: generate a reusable, preauthorized auth key in the admin console (Settings → Keys), add it as `tailscale/auth_key` with `sops secrets/common.yaml`, commit, and switch each host. MagicDNS must be enabled in the admin console for the names to resolve.
+
 ## Cyclops models
 
 `configurations/common/ai-stack.nix` is imported by `cyclops` only. Plex, qBittorrent, and the rest of `configurations/common/server.nix` are unchanged. The llama.cpp stack is gone; cyclops now runs its models on gufo (github:gufo-org/gufo), the open-source Strix Halo inference engine. gufo is not in nixpkgs, so `flake.nix` pins it as the `gufo` input at tag `v0.40.0` and passes it to cyclops as a specialArg. Its prebuilt package and ROCm 10.1 / gfx1151 closure come from `gufo.cachix.org`, which `ai-stack.nix` trusts through `nix.settings` and the flake's `nixConfig`.
@@ -93,7 +99,7 @@ gufo serves one model per process, so each model is its own `gufo serve` systemd
 | `gufo-asr` | `qwen3-asr` | `qwen3-asr` | `127.0.0.1` | 8092 | `POST /v1/audio/transcriptions` |
 | `gufo-tts` | Qwen3-TTS CustomVoice (Nix store) | `qwen3-tts` | `127.0.0.1` | 8093 | `POST /v1/audio/speech` |
 
-Only the LLM listens beyond loopback. The iptables firewall accepts new TCP 8080 connections only from `192.168.1.0/24` and not on `wg0`, and port 8080 is not in `allowedTCPPorts`. Loopback stays trusted, so nginx reaches `127.0.0.1:8080`. gufo has no API key; the firewall, not a key, limits who can connect.
+Only the LLM listens beyond loopback. The iptables firewall accepts new TCP 8080 connections from `192.168.1.0/24` (not on `wg0`) and from the tailnet on `tailscale0` (see Tailscale above), and port 8080 is not in `allowedTCPPorts`. Loopback stays trusted, so nginx reaches `127.0.0.1:8080`. gufo has no API key; the firewall, not a key, limits who can connect.
 
 | Service | Bind | Port | URL |
 | --- | --- | --- | --- |

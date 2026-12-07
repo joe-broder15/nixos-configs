@@ -7,6 +7,7 @@
     (import ../common/workstation.nix {
       secretKey = "wireguard_secrets/desktop_proton_vpn_config";
     })
+    ../common/tailscale.nix
   ];
 
   networking.hostName = "desktop-nixos";
