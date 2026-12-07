@@ -86,11 +86,12 @@ let
   # Text to speech. The built-in qwen3-tts extension id only offers the Base
   # variant, which clones voices from a reference recording: every speech
   # request needs reference_audio and there is no default voice to pick. The
-  # CustomVoice variant instead ships nine fixed speakers (Vivian, Serena,
-  # Uncle_Fu, Dylan, Eric, Ryan, Aiden, Ono_Anna, Sohee), so its weights come
+  # CustomVoice variant instead ships nine fixed speakers, so its weights come
   # straight from Hugging Face pinned to an immutable commit, and gufo serve
   # tts detects the variant from the directory. The served model id stays
-  # qwen3-tts; Open WebUI's AUDIO_TTS_VOICE names one of the speakers.
+  # qwen3-tts; gufo serves the speaker ids in lowercase (aiden, dylan, eric,
+  # ono_anna, ryan, serena, sohee, uncle_fu, vivian) and Open WebUI's
+  # AUDIO_TTS_VOICE names one of them.
   qwen3TtsRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
   qwen3TtsRev = "0c0e3051f131929182e2c023b9537f8b1c68adfe";
 
@@ -461,16 +462,15 @@ in
           AUDIO_STT_MODEL = asrServedName;
           # Text to speech uses the gufo Qwen3-TTS unit serving the
           # CustomVoice variant (qwen3TtsCustomVoice). AUDIO_TTS_VOICE names
-          # one of the checkpoint's nine speakers; Ryan (a dynamic English
-          # male voice) is the default here. If speech fails, list what the
-          # server actually offers with
-          # `curl http://127.0.0.1:${toString ttsPort}/v1/audio/voices`
+          # one of the checkpoint's nine speakers; gufo serves their ids in
+          # lowercase. If speech fails, list what the server actually offers
+          # with `curl http://127.0.0.1:${toString ttsPort}/v1/audio/voices`
           # and set this to one of those names.
           AUDIO_TTS_ENGINE = "openai";
           AUDIO_TTS_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString ttsPort}/v1";
           AUDIO_TTS_OPENAI_API_KEY = "local";
           AUDIO_TTS_MODEL = ttsServedName;
-          AUDIO_TTS_VOICE = "Ryan";
+          AUDIO_TTS_VOICE = "ryan";
           # gufo serves wav and pcm, not mp3.
           AUDIO_TTS_OPENAI_PARAMS = builtins.toJSON {
             response_format = "wav";
