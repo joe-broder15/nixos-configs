@@ -36,6 +36,18 @@
 #    never enters the Nix store, and the env value wins over the "password"
 #    placeholder in the shipped default.
 #
+# The SillyTavern-CharacterLibrary extension rides along, pinned below: a
+# client-side character-library UI that symlinks into the extensions dir the
+# nixpkgs module bind-mounts onto the package's read-only third-party
+# extensions folder, plus its companion cl-helper server plugin. cl-helper can
+# only live in the package's own plugins directory, which is in the read-only
+# store, so it is baked into an overridden package derivation. The plugin and
+# ST's CORS proxy (which the extension needs for media and gallery downloads)
+# are switched on through the same env-var mechanism as the flags above,
+# because the shipped default config.yaml has them off and we do not own that
+# file. Extension and plugin updates are rev bumps, like ComfyUI-Qwen-TTS in
+# comfyui.nix; ST's in-UI update buttons do not work on a store symlink.
+#
 # ST reaches gufo from its own server process, not the browser: the Chat
 # Completion "Custom" (OpenAI-compatible) source dials custom_url verbatim and
 # appends /chat/completions and /models, so the operator enters
@@ -50,8 +62,33 @@
 let
   sillytavernPort = 8000;
 
+  # SillyTavern-CharacterLibrary v7.2.4, the 2026-11-20 commit that was
+  # current at this pin. Upstream development is paused pending their
+  # standalone "Project Σ" app, so bumps are deliberate. The extension is
+  # plain client-side JS with no build step, and its companion server plugin
+  # cl-helper (zero npm dependencies) ships in the same tree under
+  # extras/cl-helper.
+  charLibraryRev = "51fbd085fd78367e62ee2196f2c3c5439d5577d5";
+  charLibrarySrc = pkgs.fetchFromGitHub {
+    owner = "Sillyanonymous";
+    repo = "SillyTavern-CharacterLibrary";
+    rev = charLibraryRev;
+    hash = "sha256-zb0s8XRNxYvHY25RGNyUB/oicRZyAkecExRt7+GjyKE=";
+  };
+
+  # cl-helper must sit in the package's own plugins directory — ST loads
+  # server plugins from <install root>/plugins, which is the read-only store —
+  # so it is baked into the package instead of copied at runtime, the way the
+  # extension's own install script does on a normal install.
+  sillytavernPkg = pkgs.sillytavern.overrideAttrs (prev: {
+    postInstall = (prev.postInstall or "") + ''
+      mkdir -p $out/lib/node_modules/sillytavern/plugins/cl-helper
+      cp -R ${charLibrarySrc}/extras/cl-helper/. $out/lib/node_modules/sillytavern/plugins/cl-helper/
+    '';
+  });
+
   # The upstream default config the package does ship. See note 1 above.
-  configFile = "${pkgs.sillytavern}/lib/node_modules/sillytavern/default/config.yaml";
+  configFile = "${sillytavernPkg}/lib/node_modules/sillytavern/default/config.yaml";
 
   # Same shape as openchamber.nix and ai-stack.nix: websockets on, buffering
   # off and hour-long timeouts so a streamed generation is not cut at the
@@ -70,6 +107,9 @@ in
   services.sillytavern = {
     enable = true;
     port = sillytavernPort;
+    # The overridden package carries cl-helper in its plugins directory; see
+    # the note above.
+    package = sillytavernPkg;
     # With listen on (env var below) the bind uses this address, keeping ST on
     # loopback so only nginx — and ST's own gufo calls — reach it. listen and
     # whitelist are deliberately NOT set here: see note 2 above.
@@ -116,7 +156,34 @@ in
       SILLYTAVERN_BASICAUTHUSER_USERNAME = "user";
       # Headless service: never try to open a browser on start.
       SILLYTAVERN_BROWSERLAUNCH_ENABLED = "false";
+      # ENABLESERVERPLUGINS loads cl-helper (baked into the package's plugins
+      # directory above) at startup; plugins only load then, never at runtime.
+      # ENABLESERVERPLUGINSAUTOUPDATE off keeps the startup git scan away from
+      # the read-only store — updates come from the pinned rev, and the
+      # updater would skip the non-git store tree anyway.
+      SILLYTAVERN_ENABLESERVERPLUGINS = "true";
+      SILLYTAVERN_ENABLESERVERPLUGINSAUTOUPDATE = "false";
+      # ENABLECORSPROXY is the extension's fallback for media and gallery
+      # downloads from CORS-blocked hosts (Imgur, Catbox, ...); CharacterTavern
+      # browsing is only reachable through it. The README says this is a
+      # server-side setting with no UI toggle. ST is loopback-only behind basic
+      # auth, so the proxy is not reachable from outside.
+      SILLYTAVERN_ENABLECORSPROXY = "true";
     };
+    # The nixpkgs module bind-mounts /var/lib/SillyTavern/extensions onto the
+    # package's read-only public/scripts/extensions/third-party, and ST's
+    # /api/extensions/discover picks global third-party extensions up from
+    # there. Refresh the pinned Character Library every start, the same way
+    # comfyui.nix refreshes ComfyUI-Qwen-TTS. The store path is
+    # world-readable, so the symlink target is reachable from the unit.
+    preStart = ''
+      mkdir -p /var/lib/SillyTavern/extensions
+      ext=/var/lib/SillyTavern/extensions/SillyTavern-CharacterLibrary
+      if [[ -e $ext || -L $ext ]]; then
+        rm -rf "$ext"
+      fi
+      ln -s ${charLibrarySrc} "$ext"
+    '';
     serviceConfig.EnvironmentFile = [ config.sops.templates."sillytavern.env".path ];
   };
 
