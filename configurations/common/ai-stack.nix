@@ -9,20 +9,23 @@
 #
 # gufo serves one model per process, so each model is its own `gufo serve`
 # systemd unit on its own port. There is no multi-model router: a client picks
-# the model by the port (and the served model name) it connects to. The LLM is
-# the only unit that listens beyond loopback, because it is the one clients on
-# the LAN reach; the rest stay on 127.0.0.1 for Open WebUI.
+# the model by the port (and the served model name) it connects to. Both LLM
+# units listen beyond loopback, because they are the ones clients on the LAN
+# reach; the rest stay on 127.0.0.1 for Open WebUI.
 #
 # Weights stay out of the Nix store. A oneshot unit (gufo-models.service) runs
 # `gufo model install <id>` for each extension model into GUFO_MODELS_DIR
 # (/var/lib/gufo/models) before the servers start. gufo pins each model's files
 # by Hugging Face revision and sha256, downloads over parallel connections,
 # resumes, and reuses files already present, so the unit is idempotent: it is a
-# fast no-op once the weights are on disk. The serve units take the model id
-# (not a path); gufo resolves it from GUFO_MODELS_DIR. The exception is text to
-# speech: no extension offers the CustomVoice variant, so those weights are
-# fetched at build time with sha256-pinned fetchurl and served from the Nix
-# store (qwen3TtsCustomVoice).
+# fast no-op once the weights are on disk. Those serve units take the model id
+# (not a path); gufo resolves it from GUFO_MODELS_DIR. Two weights are not
+# extension ids. Text to speech has no CustomVoice extension, so those weights
+# (~4.5 GB) are fetched at build time with sha256-pinned fetchurl and served
+# from the Nix store (qwen3TtsCustomVoice). The abliterated Qwen4 GGUF is not
+# an extension id either, and it is ~36 GB, so gufo-abliterated-models.service
+# downloads it at runtime (the same choice as the official LLM, not fetchurl)
+# and the serve unit takes the first shard's path.
 #
 # Optional Hugging Face token (public repos download without one):
 #   services.aiStack.hfTokenKey = "huggingface/token";
@@ -51,11 +54,14 @@ let
   gufoStateDir = "/var/lib/gufo";
   gufoModelsDir = "${gufoStateDir}/models";
 
-  # Ports. 8080 is the LLM (the port the old llama.cpp router used, and the one
-  # the LAN iptables rule below allows). DDNS is 8081, qBittorrent 8082, Open
-  # WebUI 8083, ComfyUI 8188, SearXNG 8888. The four auxiliary model servers
-  # take 8090-8093; all are loopback-only.
+  # Ports. 8080 is the official LLM (the port the old llama.cpp router used).
+  # 8084 is the abliterated LLM. Nothing else in this repo binds either port
+  # (8081 DDNS, 8082 qBittorrent, 8083 Open WebUI, 8090-8093 the auxiliary
+  # model servers, 8188 ComfyUI, 8888 SearXNG, 3000 OpenChamber). The LAN
+  # iptables rules below allow 8080 and 8084. The auxiliary servers are
+  # loopback-only.
   llmPort = 8080;
+  llmAbliteratedPort = 8084;
   embeddingPort = 8090;
   rerankPort = 8091;
   asrPort = 8092;
@@ -82,6 +88,46 @@ let
   # Qwen4-35B-A3B's GGUF context_length is 1048576; the stack has always run it
   # at half that, which is also the limit.context the OpenCode configs declare.
   llmContext = 524288;
+
+  # Abliterated Qwen4-35B-A3B, side by side with the official unit. Not a gufo
+  # extension id (extensions.json only offers qwen4-35b-a3b-q4, pinned to
+  # unsloth revision 85a51187d937d87d799be9a10fa30732ee31432c), so gufo model
+  # install cannot fetch it. The bytes are pinned here instead.
+  #
+  # SC117/Qwen4-35B-A3B-abliterated-UD-GGUF @ adc42b50ad912f36717a5c8836bd1922a18caac7
+  # (the full SHA the HF API returns for revision adc42b50). That commit is the
+  # 2026-12-07 docs tip, which already contains the MTP weight sync. Shard 1 at
+  # the parent of that sync (1aa7559edd9098463ecada34b069d152121e2dc1) is a
+  # different file (sha256 aeb7f031…); the URL below is the full commit, so a
+  # later main does not change the download. Shard 2 and mmproj-BF16.gguf are
+  # byte-identical to unsloth at the revision gufo pins (same sha256 and size).
+  #
+  # This model has not been loaded in gufo. What was checked, at these
+  # revisions, is the GGUF header: all 70 metadata keys match unsloth's shard
+  # 1, and all 911 tensor names and types in shard 1 match, including blk.40
+  # (the built-in MTP block; qwen4exp.nextn_predict_layers = 1,
+  # block_count = 41). Shard 2 is the one remaining tensor and is the same
+  # bytes. gufo opens a sharded GGUF from the first shard's path and looks for
+  # mmproj-BF16.gguf in that shard's directory and the directory above it
+  # (Encoder::Open, two levels).
+  abliteratedRepo = "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF";
+  abliteratedRev = "adc42b50ad912f36717a5c8836bd1922a18caac7";
+  abliteratedDir = "${gufoModelsDir}/qwen4-35b-a3b-abliterated";
+  abliteratedQuantDir = "${abliteratedDir}/UD-Q4_K_XL";
+  abliteratedShard1 = "Qwen4-35B-A3B-abliterated-UD-Q4_K_XL-00001-of-00002.gguf";
+  abliteratedShard2 = "Qwen4-35B-A3B-abliterated-UD-Q4_K_XL-00002-of-00002.gguf";
+  abliteratedShard1Sha = "a61b69570bf33ed81ba1b6c43e634df5c3c89bcb9ac954b3b2c5f81b2060eb7d";
+  abliteratedShard1Bytes = 24719106144;
+  abliteratedShard2Sha = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4";
+  abliteratedShard2Bytes = 11520258240;
+  abliteratedMmprojSha = "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e";
+  abliteratedMmprojBytes = 902822144;
+  abliteratedServedName = "qwen4-35b-a3b-abliterated-q4";
+  # One session, 262144 tokens: a quarter of the GGUF's 1048576 context_length,
+  # and half of the official unit's 524288. The arithmetic is in the unit
+  # comment below. --speculative mtp stays on.
+  llmAbliteratedContext = 262144;
+  llmAbliteratedSessions = 1;
 
   # Text to speech. The built-in qwen3-tts extension id only offers the Base
   # variant, which clones voices from a reference recording: every speech
@@ -133,8 +179,10 @@ let
   # reservation: unloaded models leave the RAM with the CPU. Leave the BIOS
   # UMA framebuffer at its minimum (512 MB). A large BIOS carveout is hidden
   # from the CPU even while every model is unloaded. gufo reads its GTT budget
-  # from the kernel the same way; `gufo diagnose` warns if this is too low, and
-  # 105 GiB is ample for these five models plus ComfyUI.
+  # from the kernel the same way; `gufo diagnose` warns if this is too low.
+  # 105 GiB covers the original five models plus ComfyUI. The abliterated LLM
+  # is a second copy of the same-size weights; its unit comment is the budget
+  # with both.
   # ttm, not amdttm: nixos-unstable's 6.18 kernel uses in-tree amdgpu.
   # amdttm is the Instinct DKMS module and is ignored on Strix Halo.
   gpuPages = 105 * 1024 * 1024 * 1024 / 4096;
@@ -180,11 +228,112 @@ let
       '';
     };
 
+  # Runtime fetch of the abliterated GGUF. fetchurl would put ~36 GB in the
+  # Nix store; the official LLM is already a runtime download, and this is the
+  # same choice. Shard 2 and mmproj are hardlinked from the official install
+  # when their sha256 matches (gufo stores that file once under the model id).
+  # The oneshot waits for gufo-models so those links exist before we fall back
+  # to downloading them. Shard 1 is unique to this revision and is always
+  # fetched. A later `gufo model` gc only removes blobs no installed model
+  # lists; this tree is not a blob, and the hardlinks keep their own names.
+  abliteratedFetch = pkgs.writeShellScript "gufo-abliterated-fetch" ''
+    set -euo pipefail
+    PATH=${pkgs.coreutils}/bin:${pkgs.curl}/bin:$PATH
+
+    verify() {
+      local sha="$1" file="$2"
+      echo "$sha  $file" | sha256sum -c --status
+    }
+
+    fetch() {
+      local name="$1" sha="$2" size="$3" url="$4" dest="$5"
+      local final="$dest/$name" partial="$dest/$name.partial"
+      mkdir -p "$dest"
+      if [[ -f "$final" ]] && verify "$sha" "$final"; then
+        rm -f "$partial"
+        return 0
+      fi
+      rm -f "$final"
+      local -a resume=()
+      if [[ -f "$partial" ]]; then
+        local have
+        have=$(stat -c %s "$partial")
+        if (( have > size )); then
+          rm -f "$partial"
+        elif (( have > 0 )); then
+          resume=(-C -)
+        fi
+      fi
+      local -a hdr=()
+      local token="''${HF_TOKEN-}"
+      if [[ -n "$token" ]]; then
+        hdr=(-H "Authorization: Bearer $token")
+      fi
+      echo "downloading $name"
+      curl -fL --retry 8 --retry-delay 5 --retry-all-errors \
+        "''${resume[@]}" "''${hdr[@]}" -o "$partial" "$url"
+      if ! verify "$sha" "$partial"; then
+        rm -f "$partial"
+        echo "sha256 mismatch: $name" >&2
+        exit 1
+      fi
+      mv -f "$partial" "$final"
+    }
+
+    # Prefer a hardlink to a file that already has this sha256. ln -L follows
+    # a symlink so the new name shares the target inode. A cross-device link
+    # fails and the file is downloaded instead.
+    link_or_fetch() {
+      local name="$1" sha="$2" size="$3" url="$4" dest="$5" src="$6"
+      local final="$dest/$name"
+      mkdir -p "$dest"
+      if [[ -f "$final" ]] && verify "$sha" "$final"; then
+        return 0
+      fi
+      rm -f "$final"
+      if [[ -n "$src" && -f "$src" ]] && verify "$sha" "$src"; then
+        if ln -fL -- "$src" "$final" && verify "$sha" "$final"; then
+          echo "linked $name"
+          return 0
+        fi
+        rm -f "$final"
+      fi
+      fetch "$name" "$sha" "$size" "$url" "$dest"
+    }
+
+    base="https://huggingface.co/${abliteratedRepo}/resolve/${abliteratedRev}"
+    official="${gufoModelsDir}/${llmModel}"
+    link_or_fetch \
+      "${abliteratedShard1}" \
+      "${abliteratedShard1Sha}" \
+      "${toString abliteratedShard1Bytes}" \
+      "$base/UD-Q4_K_XL/${abliteratedShard1}" \
+      "${abliteratedQuantDir}" \
+      ""
+    link_or_fetch \
+      "${abliteratedShard2}" \
+      "${abliteratedShard2Sha}" \
+      "${toString abliteratedShard2Bytes}" \
+      "$base/UD-Q4_K_XL/${abliteratedShard2}" \
+      "${abliteratedQuantDir}" \
+      "$official/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf"
+    link_or_fetch \
+      "mmproj-BF16.gguf" \
+      "${abliteratedMmprojSha}" \
+      "${toString abliteratedMmprojBytes}" \
+      "$base/mmproj-BF16.gguf" \
+      "${abliteratedDir}" \
+      "$official/mmproj-BF16.gguf"
+  '';
+
   # One `gufo serve` unit. The command line follows gufo's documented shape
   # `gufo serve [server options] <modality> [model options]`: --host/--port
   # before the modality, --model/--served-model-name and the modality options
   # after it. modality is one of llm, embedding, rerank, asr, tts. extraArgs
   # carries the LLM-only flags (--speculative, --sessions, --context).
+  # `after` / `wants` default to the extension-model oneshot. The abliterated
+  # unit waits on its own fetch instead; the defaults keep the other units
+  # on gufo-models.service.
   gufoService =
     {
       port,
@@ -193,14 +342,15 @@ let
       servedModelName,
       host ? "127.0.0.1",
       extraArgs ? [ ],
+      after ? [ "gufo-models.service" ],
+      wants ? [ "gufo-models.service" ],
     }:
     {
       description = "gufo ${modality} server (${servedModelName})";
       # Wait for the weights to be on disk, but do not hard-require the unit:
       # once downloaded the models persist in /var/lib/gufo, so a server whose
       # weights already exist should start even if a later sync had a hiccup.
-      after = [ "gufo-models.service" ];
-      wants = [ "gufo-models.service" ];
+      inherit after wants;
       wantedBy = [ "multi-user.target" ];
       environment = {
         HOME = gufoStateDir;
@@ -271,6 +421,10 @@ in
           assertion = !(lib.elem llmPort config.networking.firewall.allowedTCPPorts);
           message = "ai-stack gufo LLM port must not be in allowedTCPPorts; the LAN rule below gates it";
         }
+        {
+          assertion = !(lib.elem llmAbliteratedPort config.networking.firewall.allowedTCPPorts);
+          message = "ai-stack abliterated gufo LLM port must not be in allowedTCPPorts; the LAN rule below gates it";
+        }
       ];
 
       boot.kernelParams = [
@@ -311,6 +465,8 @@ in
       systemd.tmpfiles.rules = [
         "d ${gufoStateDir} 0750 ${gufoUser} ${gufoGroup} -"
         "d ${gufoModelsDir} 0750 ${gufoUser} ${gufoGroup} -"
+        "d ${abliteratedDir} 0750 ${gufoUser} ${gufoGroup} -"
+        "d ${abliteratedQuantDir} 0750 ${gufoUser} ${gufoGroup} -"
       ];
 
       # Provision the weights before any server starts. Idempotent: gufo skips
@@ -371,6 +527,91 @@ in
         ];
       };
 
+      # Shard 1 is ~24.7 GB and is not on disk until this finishes. It runs
+      # after gufo-models so shard 2 and mmproj can be hardlinked instead of
+      # downloaded again. RemainAfterExit keeps a successful run from hashing
+      # ~36 GB every time the serve unit restarts; a reboot runs it again.
+      systemd.services.gufo-abliterated-models = {
+        description = "Fetch abliterated Qwen4 GGUF weights";
+        after = [
+          "network-online.target"
+          "gufo-models.service"
+        ];
+        wants = [
+          "network-online.target"
+          "gufo-models.service"
+        ];
+        wantedBy = [ "multi-user.target" ];
+        before = [ "gufo-llm-abliterated.service" ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = gufoUser;
+          Group = gufoGroup;
+          TimeoutStartSec = "infinity";
+          # One ExecStart= line, same reason as gufoService.
+          ExecStart = lib.escapeShellArgs [ abliteratedFetch ];
+        };
+      };
+
+      # Second LLM: abliterated Qwen4-35B-A3B, same modality and MTP flag as
+      # gufo-llm. --model is the first shard. gufo opens shard 2 from that
+      # filename and finds mmproj-BF16.gguf beside UD-Q4_K_XL (this model's
+      # directory). Not tested under gufo; the header check is in the let
+      # bindings above.
+      #
+      # Memory, in GiB (1024^3), against the 105 GiB GTT cap. Weights are the
+      # two shard files, 36239364384 bytes = 33.749 GiB. gufo re-encodes on
+      # upload (IQ4_NL token_embd and Q6_K ffn_down_exps of layers 16-39 to
+      # Q8_0, F16 ple_conv1d to F32), which adds 1.690 GiB, so each LLM's
+      # weights are about 35.439 GiB on the GPU. mmproj-BF16.gguf is
+      # 902822144 bytes = 0.841 GiB and each process uploads its own.
+      # KV is fp16, 2 kv heads, head dim 256, so one K or V row is 1024
+      # bytes. Full attention is every 4th of the 40 trunk layers (10 layers)
+      # plus the MTP block's own K and V when --speculative mtp is on:
+      # 22528 bytes/token. The official unit is 2 sessions at 524288 tokens:
+      # 22 GiB of KV, plus pooled indexer keys of 0.688 GiB (11 states,
+      # context/4+1 rows of 256 bytes, backed whole at load). This unit is
+      # 1 session at 262144: 5.5 GiB of KV and 0.172 GiB of pooled keys.
+      # The other resident gufo weights are about 11.1 GiB (EmbeddingGemma 2
+      # 1.421, Qwen3-Reranker 1.125, Qwen3-ASR 4.380, Qwen3-TTS CustomVoice
+      # model.safetensors 3.571 plus its speech tokenizer). ComfyUI's
+      # --reserve-vram 81 against a ~105 GB device is the 24 GiB working set
+      # named in configurations/cyclops/comfyui.nix; that unit's MemoryMax is
+      # "32G" (32e9 bytes, 29.8 GiB), which is the cgroup ceiling.
+      #
+      # Filled at once, both weight sets (70.878 GiB on GPU) + both mmprojs
+      # (1.682) + the official KV and pooled keys (22.688) + this unit's KV
+      # and pooled keys (5.672) + the auxiliary models (11.1) + ComfyUI's
+      # 24 GiB is about 136 GiB. That is about 31 GiB over the 105 GiB cap.
+      # Weights of both LLMs plus both KV caches plus ComfyUI's 24 GiB, with
+      # the auxiliary models left out, is about 125 GiB, still about 20 GiB
+      # over. The second copy of the weights is the part that misses; this
+      # unit's 5.5 GiB cache is not. KV pages are demand-mapped as tokens are
+      # written, so an empty official session holds its pooled keys (0.688
+      # GiB) rather than 22 GiB. In that idle-official case, both weight
+      # sets, both mmprojs, the auxiliary models and this unit filled to
+      # 262144 are about 90 GiB, and adding ComfyUI's 24 GiB is about 114 GiB,
+      # about 9 GiB over 105. Do not treat both LLMs at full context and
+      # ComfyUI as simultaneously resident.
+      systemd.services.gufo-llm-abliterated = gufoService {
+        port = llmAbliteratedPort;
+        host = "0.0.0.0";
+        modality = "llm";
+        model = "${abliteratedQuantDir}/${abliteratedShard1}";
+        servedModelName = abliteratedServedName;
+        after = [ "gufo-abliterated-models.service" ];
+        wants = [ "gufo-abliterated-models.service" ];
+        extraArgs = [
+          "--speculative"
+          "mtp"
+          "--sessions"
+          (toString llmAbliteratedSessions)
+          "--context"
+          (toString llmAbliteratedContext)
+        ];
+      };
+
       # Document RAG embeddings for Open WebUI.
       systemd.services.gufo-embedding = gufoService {
         port = embeddingPort;
@@ -409,13 +650,14 @@ in
       };
 
       # Cyclops uses the iptables firewall (nftables is off). Loopback is a
-      # trusted interface, so nginx on 127.0.0.1:8080 is accepted before this
-      # rule. New connections to the LLM port are accepted only from
+      # trusted interface, so nginx on 127.0.0.1 is accepted before these
+      # rules. New connections to either LLM port are accepted only from
       # 192.168.1.0/24 and not when they arrive on wg0. IPv6 has no matching
       # allow rule. The auxiliary model servers are loopback-only and need no
       # rule.
       networking.firewall.extraCommands = ''
         iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString llmPort} -j nixos-fw-accept
+        iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString llmAbliteratedPort} -j nixos-fw-accept
       '';
 
       services.open-webui = {
@@ -431,8 +673,12 @@ in
           WEBUI_URL = "https://openwebui.${baseDomain}";
           ENABLE_OLLAMA_API = "False";
           ENABLE_OPENAI_API = "True";
-          # Chat runs against the gufo LLM unit. gufo ignores API keys; the
-          # firewall, not a key, limits who can connect.
+          # Chat runs against the official gufo LLM unit. gufo ignores API keys;
+          # the firewall, not a key, limits who can connect. The abliterated
+          # unit is not added here. This Open WebUI gathers every
+          # OPENAI_API_BASE_URLS model list in one request, and one dead
+          # connection fails that whole list, which would hide Qwen4-35B-A3B
+          # whenever the second server is still downloading or stopped.
           OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llmPort}/v1";
           OPENAI_API_KEY = "local";
           # Nix stays the source of truth. These are ConfigVars, so a saved
@@ -563,6 +809,9 @@ in
         # covers it. Only the LLM is proxied: the other model servers are
         # loopback-only and have no public vhost.
         "gufo.${baseDomain}" = largeUploadProxy llmPort;
+        # The abliterated LLM. Same wildcard cert and upload cap as gufo.
+        # Open WebUI does not call this vhost; OpenCode and a browser do.
+        "gufo-abliterated.${baseDomain}" = largeUploadProxy llmAbliteratedPort;
         # /ws/socket.io is the socket.io path in Open WebUI 0.13.4
         # (src/routes/+layout.svelte). The same proxy location as / keeps the
         # upgrade, the SSE timeouts, and the forwarded headers.
@@ -586,6 +835,11 @@ in
               name = "Gufo";
               icon = "fas fa-robot";
               url = "https://gufo.${baseDomain}";
+            }
+            {
+              name = "Gufo (abliterated)";
+              icon = "fas fa-robot";
+              url = "https://gufo-abliterated.${baseDomain}";
             }
             {
               name = "Open WebUI";
@@ -624,8 +878,12 @@ in
         '';
       };
       # gufo model install reads HF_TOKEN for gated files and higher rate
-      # limits. The provisioning unit is the only one that downloads.
+      # limits. The abliterated fetch reads the same variable. These two
+      # units are the ones that download.
       systemd.services.gufo-models = {
+        EnvironmentFile = [ config.sops.templates."huggingface.env".path ];
+      };
+      systemd.services.gufo-abliterated-models = {
         EnvironmentFile = [ config.sops.templates."huggingface.env".path ];
       };
     })

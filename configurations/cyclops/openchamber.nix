@@ -48,6 +48,10 @@ let
   # GGUF context_length is 1048576; the server runs it at half of that.
   modelContext = 524288;
   modelId = "Qwen4-35B-A3B";
+  # The abliterated unit (gufo-llm-abliterated, port 8084, context 262144).
+  # Selectable beside the default model. Not the model OpenChamber starts on.
+  abliteratedModelId = "qwen4-35b-a3b-abliterated-q4";
+  abliteratedContext = 262144;
   system = pkgs.stdenv.hostPlatform.system;
 
   # The served model name is the id GET /v1/models keeps (gufo's
@@ -64,6 +68,15 @@ let
         models.${modelId} = {
           name = modelId;
           limit.context = modelContext;
+        };
+      };
+      providers.gufo-abliterated = {
+        name = "gufo abliterated";
+        package = "aisdk:@ai-sdk/openai-compatible";
+        settings.baseURL = "http://127.0.0.1:8084/v1";
+        models.${abliteratedModelId} = {
+          name = abliteratedModelId;
+          limit.context = abliteratedContext;
         };
       };
       # SearXNG is not one of OpenCode's built-in websearch providers; the
