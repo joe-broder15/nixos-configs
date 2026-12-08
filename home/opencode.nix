@@ -80,16 +80,9 @@
                   "off"
                 ];
           };
-      };
-      # Second cyclops LLM: the abliterated Qwen4 unit on port 8084
-      # (configurations/common/ai-stack.nix). Same chat template as the
-      # official model. The server context is 262144, so the window is that
-      # size and the output cap is half of it. The default model stays
-      # xai/grok-4.7. This model has not been run in gufo.
-      providers.gufo-abliterated = {
-        name = "gufo abliterated (cyclops)";
-        package = "aisdk:@ai-sdk/openai-compatible";
-        settings.baseURL = "http://cyclops.local:8084/v1";
+        # Same llama-swap, other model id. GET /v1/models lists it, but
+        # OpenCode only offers models written here. Context is the server's
+        # --context 262144; output is half of that. Not run in gufo yet.
         models."qwen4-35b-a3b-abliterated-q4" =
           let
             reasoning = effort: {

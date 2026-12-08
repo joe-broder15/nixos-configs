@@ -7,11 +7,10 @@
 # engine. gufo is not in nixpkgs; the package and its ROCm 10.1 / gfx1151
 # closure come from gufo.cachix.org, trusted through the flake's nixConfig.
 #
-# gufo serves one model per process, so each model is its own `gufo serve`
-# systemd unit on its own port. There is no multi-model router: a client picks
-# the model by the port (and the served model name) it connects to. Both LLM
-# units listen beyond loopback, because they are the ones clients on the LAN
-# reach; the rest stay on 127.0.0.1 for Open WebUI.
+# gufo serves one model per process. The chat models share one URL: llama-swap
+# (nixpkgs services.llama-swap) listens on 8080 and starts one `gufo serve llm`
+# child at a time. A client picks the model by the served model name. The
+# embedding, rerank, ASR and TTS units stay on 127.0.0.1 for Open WebUI.
 #
 # Weights stay out of the Nix store. A oneshot unit (gufo-models.service) runs
 # `gufo model install <id>` for each extension model into GUFO_MODELS_DIR
@@ -25,7 +24,7 @@
 # from the Nix store (qwen3TtsCustomVoice). The abliterated Qwen4 GGUF is not
 # an extension id either, and it is ~36 GB, so gufo-abliterated-models.service
 # downloads it at runtime (the same choice as the official LLM, not fetchurl)
-# and the serve unit takes the first shard's path.
+# and llama-swap's command for that model passes the first shard's path.
 #
 # Optional Hugging Face token (public repos download without one):
 #   services.aiStack.hfTokenKey = "huggingface/token";
@@ -54,14 +53,13 @@ let
   gufoStateDir = "/var/lib/gufo";
   gufoModelsDir = "${gufoStateDir}/models";
 
-  # Ports. 8080 is the official LLM (the port the old llama.cpp router used).
-  # 8084 is the abliterated LLM. Nothing else in this repo binds either port
-  # (8081 DDNS, 8082 qBittorrent, 8083 Open WebUI, 8090-8093 the auxiliary
-  # model servers, 8188 ComfyUI, 8888 SearXNG, 3000 OpenChamber). The LAN
-  # iptables rules below allow 8080 and 8084. The auxiliary servers are
-  # loopback-only.
+  # Ports. 8080 is llama-swap (the port the old llama.cpp router and the gufo
+  # LLM used). Nothing else in this repo binds it (8081 DDNS, 8082
+  # qBittorrent, 8083 Open WebUI, 8090-8093 the auxiliary model servers, 8188
+  # ComfyUI, 8888 SearXNG, 3000 OpenChamber). The LAN iptables rule below
+  # allows 8080. The auxiliary servers are loopback-only. Each gufo child
+  # binds 127.0.0.1 on the port llama-swap substitutes for ${PORT}.
   llmPort = 8080;
-  llmAbliteratedPort = 8084;
   embeddingPort = 8090;
   rerankPort = 8091;
   asrPort = 8092;
@@ -331,9 +329,36 @@ let
   # before the modality, --model/--served-model-name and the modality options
   # after it. modality is one of llm, embedding, rerank, asr, tts. extraArgs
   # carries the LLM-only flags (--speculative, --sessions, --context).
-  # `after` / `wants` default to the extension-model oneshot. The abliterated
-  # unit waits on its own fetch instead; the defaults keep the other units
-  # on gufo-models.service.
+  # `after` / `wants` default to the extension-model oneshot.
+  # Command line llama-swap runs. ${PORT} is llama-swap's placeholder, not a
+  # Nix interpolation. The model key is the id clients send; --served-model-name
+  # repeats it so gufo accepts that id (gufo docs/server.md, llama-swap).
+  gufoSwapCmd =
+    {
+      model,
+      servedName,
+      sessions,
+      context,
+    }:
+    lib.concatStringsSep " " [
+      gufoBin
+      "serve"
+      "--host"
+      "127.0.0.1"
+      "--port"
+      "\${PORT}"
+      "llm"
+      "--model"
+      model
+      "--served-model-name"
+      servedName
+      "--speculative"
+      "mtp"
+      "--sessions"
+      (toString sessions)
+      "--context"
+      (toString context)
+    ];
   gufoService =
     {
       port,
@@ -421,10 +446,6 @@ in
           assertion = !(lib.elem llmPort config.networking.firewall.allowedTCPPorts);
           message = "ai-stack gufo LLM port must not be in allowedTCPPorts; the LAN rule below gates it";
         }
-        {
-          assertion = !(lib.elem llmAbliteratedPort config.networking.firewall.allowedTCPPorts);
-          message = "ai-stack abliterated gufo LLM port must not be in allowedTCPPorts; the LAN rule below gates it";
-        }
       ];
 
       boot.kernelParams = [
@@ -477,7 +498,7 @@ in
         wants = [ "network-online.target" ];
         wantedBy = [ "multi-user.target" ];
         before = [
-          "gufo-llm.service"
+          "llama-swap.service"
           "gufo-embedding.service"
           "gufo-rerank.service"
           "gufo-asr.service"
@@ -506,27 +527,6 @@ in
         '';
       };
 
-      # Chat, images, tools and structured output. The only unit bound beyond
-      # loopback: the LAN iptables rule below is what limits who can reach it.
-      systemd.services.gufo-llm = gufoService {
-        port = llmPort;
-        host = "0.0.0.0";
-        modality = "llm";
-        model = llmModel;
-        servedModelName = llmServedName;
-        # MTP drafting uses the head built into the Q4 weights, so no separate
-        # draft file. Two sessions let Open WebUI and OpenCode run concurrently;
-        # each reserves a full llmContext of KV cache.
-        extraArgs = [
-          "--speculative"
-          "mtp"
-          "--sessions"
-          "2"
-          "--context"
-          (toString llmContext)
-        ];
-      };
-
       # Shard 1 is ~24.7 GB and is not on disk until this finishes. It runs
       # after gufo-models so shard 2 and mmproj can be hardlinked instead of
       # downloaded again. RemainAfterExit keeps a successful run from hashing
@@ -542,7 +542,7 @@ in
           "gufo-models.service"
         ];
         wantedBy = [ "multi-user.target" ];
-        before = [ "gufo-llm-abliterated.service" ];
+        before = [ "llama-swap.service" ];
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
@@ -554,62 +554,109 @@ in
         };
       };
 
-      # Second LLM: abliterated Qwen4-35B-A3B, same modality and MTP flag as
-      # gufo-llm. --model is the first shard. gufo opens shard 2 from that
-      # filename and finds mmproj-BF16.gguf beside UD-Q4_K_XL (this model's
-      # directory). Not tested under gufo; the header check is in the let
-      # bindings above.
+      # One public chat URL. llama-swap (nixpkgs, v268 at this pin) listens on
+      # 8080 and starts one gufo child. The other model is not loaded. There
+      # is no ttl: the default keeps the active model until a request names
+      # the other one. A ttl would unload ~35 GiB after idle and the next
+      # chat would pay the full load. llama-swap's own note for a single GPU
+      # is that swapping already evicts the previous model.
       #
-      # Memory, in GiB (1024^3), against the 105 GiB GTT cap. Weights are the
-      # two shard files, 36239364384 bytes = 33.749 GiB. gufo re-encodes on
-      # upload (IQ4_NL token_embd and Q6_K ffn_down_exps of layers 16-39 to
-      # Q8_0, F16 ple_conv1d to F32), which adds 1.690 GiB, so each LLM's
-      # weights are about 35.439 GiB on the GPU. mmproj-BF16.gguf is
-      # 902822144 bytes = 0.841 GiB and each process uploads its own.
-      # KV is fp16, 2 kv heads, head dim 256, so one K or V row is 1024
-      # bytes. Full attention is every 4th of the 40 trunk layers (10 layers)
-      # plus the MTP block's own K and V when --speculative mtp is on:
-      # 22528 bytes/token. The official unit is 2 sessions at 524288 tokens:
-      # 22 GiB of KV, plus pooled indexer keys of 0.688 GiB (11 states,
-      # context/4+1 rows of 256 bytes, backed whole at load). This unit is
-      # 1 session at 262144: 5.5 GiB of KV and 0.172 GiB of pooled keys.
-      # The other resident gufo weights are about 11.1 GiB (EmbeddingGemma 2
-      # 1.421, Qwen3-Reranker 1.125, Qwen3-ASR 4.380, Qwen3-TTS CustomVoice
-      # model.safetensors 3.571 plus its speech tokenizer). ComfyUI's
-      # --reserve-vram 81 against a ~105 GB device is the 24 GiB working set
-      # named in configurations/cyclops/comfyui.nix; that unit's MemoryMax is
-      # "32G" (32e9 bytes, 29.8 GiB), which is the cgroup ceiling.
+      # healthCheckTimeout is 600s. This llama-swap restarts that countdown
+      # when the readiness body reports progress, so 600s is how long one
+      # load stage may go quiet, not the whole load. The child binds
+      # 127.0.0.1:${PORT}; llama-swap fills PORT. checkEndpoint is /ready,
+      # which gufo's serve docs require (503 until the model is up).
       #
-      # Filled at once, both weight sets (70.878 GiB on GPU) + both mmprojs
-      # (1.682) + the official KV and pooled keys (22.688) + this unit's KV
-      # and pooled keys (5.672) + the auxiliary models (11.1) + ComfyUI's
-      # 24 GiB is about 136 GiB. That is about 31 GiB over the 105 GiB cap.
-      # Weights of both LLMs plus both KV caches plus ComfyUI's 24 GiB, with
-      # the auxiliary models left out, is about 125 GiB, still about 20 GiB
-      # over. The second copy of the weights is the part that misses; this
-      # unit's 5.5 GiB cache is not. KV pages are demand-mapped as tokens are
-      # written, so an empty official session holds its pooled keys (0.688
-      # GiB) rather than 22 GiB. In that idle-official case, both weight
-      # sets, both mmprojs, the auxiliary models and this unit filled to
-      # 262144 are about 90 GiB, and adding ComfyUI's 24 GiB is about 114 GiB,
-      # about 9 GiB over 105. Do not treat both LLMs at full context and
-      # ComfyUI as simultaneously resident.
-      systemd.services.gufo-llm-abliterated = gufoService {
-        port = llmAbliteratedPort;
-        host = "0.0.0.0";
-        modality = "llm";
-        model = "${abliteratedQuantDir}/${abliteratedShard1}";
-        servedModelName = abliteratedServedName;
-        after = [ "gufo-abliterated-models.service" ];
-        wants = [ "gufo-abliterated-models.service" ];
-        extraArgs = [
-          "--speculative"
-          "mtp"
-          "--sessions"
-          (toString llmAbliteratedSessions)
-          "--context"
-          (toString llmAbliteratedContext)
+      # The model key is the id clients already send. --served-model-name
+      # repeats it. The official key is Qwen4-35B-A3B. The abliterated key is
+      # qwen4-35b-a3b-abliterated-q4. Neither model has been loaded in gufo.
+      #
+      # Memory, one Qwen4 at a time, in GiB (1024^3), against the 105 GiB GTT
+      # cap. One Q4 GGUF is 33.749 GiB on disk. The upload re-encode adds
+      # 1.690 GiB, so the resident weights are about 35.439 GiB, plus one
+      # mmproj of 0.841 GiB. KV is 22528 bytes/token (10 full-attention layers
+      # plus the MTP K and V, fp16, 2 kv heads, head dim 256). The official
+      # model is the larger cache: 2 sessions at 524288 is 22 GiB of KV plus
+      # 0.688 GiB of pooled indexer keys. The abliterated model is 1 session
+      # at 262144: 5.5 GiB of KV plus 0.172 GiB of pooled keys. The other
+      # resident gufo weights are about 11.1 GiB. ComfyUI's working set is
+      # 24 GiB (--reserve-vram 81); its MemoryMax is "32G" (29.8 GiB).
+      #
+      # Official model loaded, plus auxiliary models, plus ComfyUI: about
+      # 94 GiB, about 11 GiB under the cap. That is the peak, because its KV
+      # is the larger one. Abliterated model loaded, plus the same neighbours:
+      # about 77 GiB. Counting the abliterated weights at file size instead
+      # of the re-encoded GPU size is about 76 GiB.
+      services.llama-swap = {
+        enable = true;
+        listenAddress = "0.0.0.0";
+        port = llmPort;
+        # The LAN rule below gates 8080. openFirewall would put it in
+        # allowedTCPPorts, which the assertion forbids.
+        openFirewall = false;
+        settings = {
+          healthCheckTimeout = 600;
+          models = {
+            ${llmServedName} = {
+              cmd = gufoSwapCmd {
+                model = llmModel;
+                servedName = llmServedName;
+                sessions = 2;
+                context = llmContext;
+              };
+              checkEndpoint = "/ready";
+            };
+            ${abliteratedServedName} = {
+              cmd = gufoSwapCmd {
+                model = "${abliteratedQuantDir}/${abliteratedShard1}";
+                servedName = abliteratedServedName;
+                sessions = llmAbliteratedSessions;
+                context = llmAbliteratedContext;
+              };
+              checkEndpoint = "/ready";
+            };
+          };
+        };
+      };
+
+      # gufo is llama-swap's child, so the GPU limits and the model directory
+      # have to be on this unit. The module's defaults that would block that
+      # are forced off: DynamicUser (the weights are owned by gufo),
+      # PrivateUsers (a user namespace hides /dev/kfd and /dev/dri), and
+      # MemoryDenyWriteExecute (ROCm). PrivateDevices is already false.
+      # ProtectSystem=strict stays; ReadWritePaths opens /var/lib/gufo, which
+      # is HOME and where gufo writes its cache. LimitMEMLOCK is inherited
+      # across the exec of the child.
+      systemd.services.llama-swap = {
+        after = [
+          "network-online.target"
+          "gufo-models.service"
+          "gufo-abliterated-models.service"
         ];
+        wants = [
+          "network-online.target"
+          "gufo-models.service"
+          "gufo-abliterated-models.service"
+        ];
+        environment = {
+          HOME = gufoStateDir;
+          GUFO_MODELS_DIR = gufoModelsDir;
+        };
+        serviceConfig = {
+          User = gufoUser;
+          Group = gufoGroup;
+          DynamicUser = lib.mkForce false;
+          SupplementaryGroups = [
+            "render"
+            "video"
+          ];
+          PrivateUsers = lib.mkForce false;
+          MemoryDenyWriteExecute = lib.mkForce false;
+          LimitMEMLOCK = "infinity";
+          Restart = lib.mkForce "on-failure";
+          RestartSec = lib.mkForce 15;
+          ReadWritePaths = [ gufoStateDir ];
+        };
       };
 
       # Document RAG embeddings for Open WebUI.
@@ -650,14 +697,13 @@ in
       };
 
       # Cyclops uses the iptables firewall (nftables is off). Loopback is a
-      # trusted interface, so nginx on 127.0.0.1 is accepted before these
-      # rules. New connections to either LLM port are accepted only from
+      # trusted interface, so nginx on 127.0.0.1:8080 is accepted before this
+      # rule. New connections to llama-swap are accepted only from
       # 192.168.1.0/24 and not when they arrive on wg0. IPv6 has no matching
       # allow rule. The auxiliary model servers are loopback-only and need no
-      # rule.
+      # rule. The gufo children bind 127.0.0.1 and need no rule.
       networking.firewall.extraCommands = ''
         iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString llmPort} -j nixos-fw-accept
-        iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString llmAbliteratedPort} -j nixos-fw-accept
       '';
 
       services.open-webui = {
@@ -673,12 +719,10 @@ in
           WEBUI_URL = "https://openwebui.${baseDomain}";
           ENABLE_OLLAMA_API = "False";
           ENABLE_OPENAI_API = "True";
-          # Chat runs against the official gufo LLM unit. gufo ignores API keys;
-          # the firewall, not a key, limits who can connect. The abliterated
-          # unit is not added here. This Open WebUI gathers every
-          # OPENAI_API_BASE_URLS model list in one request, and one dead
-          # connection fails that whole list, which would hide Qwen4-35B-A3B
-          # whenever the second server is still downloading or stopped.
+          # Chat runs against llama-swap. GET /v1/models lists both model ids,
+          # loaded or not, so the abliterated model appears on this one base
+          # URL. DEFAULT_MODELS below stays the official name. gufo ignores
+          # API keys; the firewall, not a key, limits who can connect.
           OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llmPort}/v1";
           OPENAI_API_KEY = "local";
           # Nix stays the source of truth. These are ConfigVars, so a saved
@@ -794,7 +838,7 @@ in
 
       systemd.services.open-webui = {
         after = [
-          "gufo-llm.service"
+          "llama-swap.service"
           "gufo-embedding.service"
           "gufo-asr.service"
           "gufo-tts.service"
@@ -805,13 +849,10 @@ in
       };
 
       services.nginx.virtualHosts = {
-        # The gufo LLM. Renamed from the old llama.* vhost; the wildcard cert
-        # covers it. Only the LLM is proxied: the other model servers are
-        # loopback-only and have no public vhost.
+        # llama-swap, both chat models. Renamed from the old llama.* vhost; the
+        # wildcard cert covers it. Only this port is proxied: the other model
+        # servers are loopback-only and have no public vhost.
         "gufo.${baseDomain}" = largeUploadProxy llmPort;
-        # The abliterated LLM. Same wildcard cert and upload cap as gufo.
-        # Open WebUI does not call this vhost; OpenCode and a browser do.
-        "gufo-abliterated.${baseDomain}" = largeUploadProxy llmAbliteratedPort;
         # /ws/socket.io is the socket.io path in Open WebUI 0.13.4
         # (src/routes/+layout.svelte). The same proxy location as / keeps the
         # upgrade, the SSE timeouts, and the forwarded headers.
@@ -835,11 +876,6 @@ in
               name = "Gufo";
               icon = "fas fa-robot";
               url = "https://gufo.${baseDomain}";
-            }
-            {
-              name = "Gufo (abliterated)";
-              icon = "fas fa-robot";
-              url = "https://gufo-abliterated.${baseDomain}";
             }
             {
               name = "Open WebUI";
