@@ -10,7 +10,9 @@
 # gufo serves one model per process. The chat models share one URL: llama-swap
 # (nixpkgs services.llama-swap) listens on 8080 and starts one `gufo serve llm`
 # child at a time. A client picks the model by the served model name. The
-# embedding, rerank, ASR and TTS units stay on 127.0.0.1 for Open WebUI.
+# embedding, rerank, ASR and TTS units bind 0.0.0.0 on their own ports and are
+# reachable from the LAN and the tailnet; the firewall rules below gate them.
+# Open WebUI keeps using them over loopback.
 #
 # Weights stay out of the Nix store. A oneshot unit (gufo-models.service) runs
 # `gufo model install <id>` for each extension model into GUFO_MODELS_DIR
@@ -56,9 +58,9 @@ let
   # Ports. 8080 is llama-swap (the port the old llama.cpp router and the gufo
   # LLM used). Nothing else in this repo binds it (8081 DDNS, 8082
   # qBittorrent, 8083 Open WebUI, 8090-8093 the auxiliary model servers, 8188
-  # ComfyUI, 8888 SearXNG, 3000 OpenChamber). The LAN iptables rule below
-  # allows 8080. The auxiliary servers are loopback-only. Each gufo child
-  # binds 127.0.0.1 on the port llama-swap substitutes for ${PORT}.
+  # ComfyUI, 8888 SearXNG, 3000 OpenChamber). The iptables rules below allow
+  # 8080 and 8090-8093 from the LAN and the tailnet. Each llama-swap gufo
+  # child binds 127.0.0.1 on the port llama-swap substitutes for ${PORT}.
   llmPort = 8080;
   embeddingPort = 8090;
   rerankPort = 8091;
@@ -659,12 +661,14 @@ in
         };
       };
 
-      # Document RAG embeddings for Open WebUI.
+      # Document RAG embeddings for Open WebUI. Binds 0.0.0.0 like the other
+      # auxiliary units; the firewall rules below gate who may connect.
       systemd.services.gufo-embedding = gufoService {
         port = embeddingPort;
         modality = "embedding";
         model = embeddingModel;
         servedModelName = embeddingServedName;
+        host = "0.0.0.0";
       };
 
       # Relevance re-ranking. Served for clients that speak the rerank API
@@ -674,6 +678,7 @@ in
         modality = "rerank";
         model = rerankModel;
         servedModelName = rerankServedName;
+        host = "0.0.0.0";
       };
 
       # Speech to text for Open WebUI's microphone.
@@ -682,6 +687,7 @@ in
         modality = "asr";
         model = asrModel;
         servedModelName = asrServedName;
+        host = "0.0.0.0";
       };
 
       # Text to speech for Open WebUI's speaker button. The model is the
@@ -694,20 +700,35 @@ in
         modality = "tts";
         model = qwen3TtsCustomVoice;
         servedModelName = ttsServedName;
+        host = "0.0.0.0";
       };
 
       # Cyclops uses the iptables firewall (nftables is off). Loopback is a
-      # trusted interface, so nginx on 127.0.0.1:8080 is accepted before this
-      # rule. New connections to llama-swap are accepted from 192.168.1.0/24
-      # (not when they arrive on wg0) and from the tailnet on tailscale0
-      # (common/tailscale.nix): gufo has no api-key, so every tailnet member
-      # can use it. IPv6 has no matching allow rule. The auxiliary model
-      # servers are loopback-only and need no rule. The gufo children bind
-      # 127.0.0.1 and need no rule.
-      networking.firewall.extraCommands = ''
-        iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString llmPort} -j nixos-fw-accept
-        iptables -A nixos-fw -i tailscale0 -p tcp --dport ${toString llmPort} -j nixos-fw-accept
-      '';
+      # trusted interface, so nginx on 127.0.0.1:8080 and Open WebUI are
+      # accepted before this rule. New connections to llama-swap and to the
+      # auxiliary model servers are accepted from 192.168.1.0/24 (not when
+      # they arrive on wg0) and from the tailnet on tailscale0
+      # (common/tailscale.nix): gufo has no api-key, so every LAN and tailnet
+      # client can use every model. IPv6 has no matching allow rule. The
+      # llama-swap gufo children bind 127.0.0.1 on the port llama-swap
+      # substitutes for ${PORT} and need no rule; only llama-swap itself is
+      # reachable from outside.
+      networking.firewall.extraCommands = lib.concatStringsSep "\n" (
+        lib.flatten (
+          map (
+            port: [
+              "iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString port} -j nixos-fw-accept"
+              "iptables -A nixos-fw -i tailscale0 -p tcp --dport ${toString port} -j nixos-fw-accept"
+            ]
+          ) [
+            llmPort
+            embeddingPort
+            rerankPort
+            asrPort
+            ttsPort
+          ]
+        )
+      );
 
       services.open-webui = {
         enable = true;
@@ -853,8 +874,9 @@ in
 
       services.nginx.virtualHosts = {
         # llama-swap, both chat models. Renamed from the old llama.* vhost; the
-        # wildcard cert covers it. Only this port is proxied: the other model
-        # servers are loopback-only and have no public vhost.
+        # wildcard cert covers it. Only this port is proxied: the auxiliary
+        # model servers have no public vhost and are reached on their own ports
+        # (the firewall rules above gate them).
         "gufo.${baseDomain}" = largeUploadProxy llmPort;
         # /ws/socket.io is the socket.io path in Open WebUI 0.13.4
         # (src/routes/+layout.svelte). The same proxy location as / keeps the

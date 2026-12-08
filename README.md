@@ -94,12 +94,12 @@ gufo serves one model per process. The two chat models share one URL: nixpkgs `s
 | Unit | Model | Served name | Bind | Port | Main endpoint |
 | --- | --- | --- | --- | --- | --- |
 | `llama-swap` | `qwen4-35b-a3b-q4` and the abliterated first shard, one at a time | `Qwen4-35B-A3B` or `qwen4-35b-a3b-abliterated-q4` | `0.0.0.0` | 8080 | `POST /v1/chat/completions` (text and images, MTP drafting). The abliterated model has not been loaded in gufo. |
-| `gufo-embedding` | `embeddinggemma-2` | `embeddinggemma-2` | `127.0.0.1` | 8090 | `POST /v1/embeddings` |
-| `gufo-rerank` | `qwen3-reranker-0.6b` | `qwen3-reranker-0.6b` | `127.0.0.1` | 8091 | `POST /v1/rerank` |
-| `gufo-asr` | `qwen3-asr` | `qwen3-asr` | `127.0.0.1` | 8092 | `POST /v1/audio/transcriptions` |
-| `gufo-tts` | Qwen3-TTS CustomVoice (Nix store) | `qwen3-tts` | `127.0.0.1` | 8093 | `POST /v1/audio/speech` |
+| `gufo-embedding` | `embeddinggemma-2` | `embeddinggemma-2` | `0.0.0.0` | 8090 | `POST /v1/embeddings` |
+| `gufo-rerank` | `qwen3-reranker-0.6b` | `qwen3-reranker-0.6b` | `0.0.0.0` | 8091 | `POST /v1/rerank` |
+| `gufo-asr` | `qwen3-asr` | `qwen3-asr` | `0.0.0.0` | 8092 | `POST /v1/audio/transcriptions` |
+| `gufo-tts` | Qwen3-TTS CustomVoice (Nix store) | `qwen3-tts` | `0.0.0.0` | 8093 | `POST /v1/audio/speech` |
 
-Only llama-swap listens beyond loopback. The iptables firewall accepts new TCP 8080 connections from `192.168.1.0/24` (not on `wg0`) and from the tailnet on `tailscale0` (see Tailscale above), and port 8080 is not in `allowedTCPPorts`. Loopback stays trusted, so nginx reaches `127.0.0.1:8080`. Each gufo chat child binds `127.0.0.1` on the port llama-swap assigns. gufo has no API key; the firewall, not a key, limits who can connect.
+All gufo servers listen beyond loopback. The iptables firewall accepts new TCP connections to 8080 and 8090-8093 from `192.168.1.0/24` (not on `wg0`) and from the tailnet on `tailscale0` (see Tailscale above), and none of those ports are in `allowedTCPPorts`. Loopback stays trusted, so nginx reaches `127.0.0.1:8080`. Each gufo chat child of llama-swap binds `127.0.0.1` on the port llama-swap assigns. gufo has no API key; the firewall, not a key, limits who can connect.
 
 | Service | Bind | Port | URL |
 | --- | --- | --- | --- |
