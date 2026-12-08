@@ -48,6 +48,10 @@ let
   # GGUF context_length is 1048576; the server runs it at half of that.
   modelContext = 524288;
   modelId = "Qwen4-35B-A3B";
+  # The other model on the same llama-swap (port 8080). Selectable beside
+  # the default. Not the model OpenChamber starts on.
+  abliteratedModelId = "qwen4-35b-a3b-abliterated-q4";
+  abliteratedContext = 262144;
   system = pkgs.stdenv.hostPlatform.system;
 
   # The served model name is the id GET /v1/models keeps (gufo's
@@ -64,6 +68,10 @@ let
         models.${modelId} = {
           name = modelId;
           limit.context = modelContext;
+        };
+        models.${abliteratedModelId} = {
+          name = abliteratedModelId;
+          limit.context = abliteratedContext;
         };
       };
       # SearXNG is not one of OpenCode's built-in websearch providers; the
@@ -168,7 +176,7 @@ in
   systemd.services.openchamber = {
     after = [
       "network-online.target"
-      "gufo-llm.service"
+      "llama-swap.service"
       "searx.service"
     ];
     wants = [ "network-online.target" ];

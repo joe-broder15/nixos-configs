@@ -80,6 +80,35 @@
                   "off"
                 ];
           };
+        # Same llama-swap, other model id. GET /v1/models lists it, but
+        # OpenCode only offers models written here. Context is the server's
+        # --context 262144; output is half of that. Not run in gufo yet.
+        models."qwen4-35b-a3b-abliterated-q4" =
+          let
+            reasoning = effort: {
+              chat_template_kwargs.reasoning_effort = effort;
+            };
+          in
+          {
+            name = "qwen4-35b-a3b-abliterated-q4";
+            limit = {
+              context = 262144;
+              output = 131072;
+            };
+            settings = reasoning "xhigh";
+            variants =
+              map
+                (effort: {
+                  id = effort;
+                  settings = reasoning effort;
+                })
+                [
+                  "xhigh"
+                  "high"
+                  "low"
+                  "off"
+                ];
+          };
       };
     };
     cli.theme.name = "dracula";
