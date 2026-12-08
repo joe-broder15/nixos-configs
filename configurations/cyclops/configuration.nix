@@ -9,9 +9,11 @@
       qbittorrentOnly = true;
     })
     ../common/ai-stack.nix
+    ../common/tailscale.nix
     ./comfyui.nix
     ./comfy-cli.nix
     ./openchamber.nix
+    ./sillytavern.nix
   ];
 
   networking.hostName = "cyclops";
