@@ -17,9 +17,6 @@
     ./zellij.nix
     ./tmux.nix
     ./opencode.nix
-    # Pinned discord backport (nixpkgs#596428); remove with the file once
-    # the nixpkgs input contains the fix.
-    ./discord.nix
   ];
 
   # Set explicitly (not mkDefault) so standalone `home-manager switch --flake .#zircon`
@@ -35,7 +32,7 @@
     brave
     nerd-fonts.gohufont
     nerd-fonts.fira-code
-    # discord comes from ./discord.nix until the nixpkgs pin has nixpkgs#596428
+    discord
     signal-desktop
     protonmail-desktop
     proton-vpn
