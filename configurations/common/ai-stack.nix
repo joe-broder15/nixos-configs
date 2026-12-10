@@ -890,8 +890,8 @@ in
       # settings.services is a YAML list, so this concatenates with common/homer.nix
       # instead of replacing the shared dashboard. This is the single AI group:
       # Homer renders each group entry separately and does not merge same-named
-      # groups, so the ComfyUI and OpenChamber links live here too, even though
-      # those services are configured by the cyclops host files.
+      # groups, so the ComfyUI, OpenChamber, and Hermes links live here too,
+      # even though those services are configured by the cyclops host files.
       services.homer.settings.services = [
         {
           name = "AI";
@@ -926,6 +926,16 @@ in
               name = "SillyTavern";
               logo = logo "sillytavern";
               url = "https://sillytavern.${baseDomain}";
+            }
+            {
+              # configurations/cyclops/hermes.nix configures the service; the
+              # Webapp portal sits behind nginx at this name. Self-hosted
+              # tiles use a homarr logo when that asset is the service
+              # (PRs #72/#73). The CDN file named hermes is a different mark,
+              # so this tile uses an icon, the same way Gufo does.
+              name = "Hermes";
+              icon = "fas fa-robot";
+              url = "https://hermes.${baseDomain}";
             }
           ];
         }

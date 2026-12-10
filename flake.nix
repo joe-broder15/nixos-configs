@@ -52,6 +52,12 @@
     # prebuilt package and ROCm closure come from gufo.cachix.org (nixConfig
     # above), not cache.nixos.org.
     gufo.url = "github:gufo-org/gufo/v0.40.0";
+    # Hermes Agent (cyclops), via its official flake's NixOS module. Tag
+    # v0.23.6. Not followed to nixpkgs. This flake's nixpkgs (f13cc226,
+    # 2026-12-06) does not build the messaging package: nodejs 26 pulls
+    # ffmpeg, whose patchelf 0.15.2 patch fails to apply. Hermes keeps the
+    # nixpkgs it was locked and tested with. Cyclops-only specialArg, below.
+    hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.6";
   };
 
   outputs =
@@ -124,9 +130,12 @@
         # existing specialArgs. Passing them here is external, so it does not
         # recurse the way _module.args does. Other hosts leave it empty.
         # openchamber: the OpenChamber server flake. gufo: the Strix Halo
-        # inference engine (configurations/common/ai-stack.nix).
+        # inference engine (configurations/common/ai-stack.nix). hermesAgent:
+        # the Hermes Agent flake (configurations/cyclops/hermes.nix); its
+        # NixOS module and packages come from there.
         specialArgs.openchamber = inputs.openchamber;
         specialArgs.gufo = inputs.gufo;
+        specialArgs.hermesAgent = inputs.hermes-agent;
       };
 
       nixosConfigurations.thinkpad = mkHost {
