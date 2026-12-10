@@ -53,10 +53,10 @@
     # above), not cache.nixos.org.
     gufo.url = "github:gufo-org/gufo/v0.40.0";
     # Hermes Agent (cyclops), via its official flake's NixOS module. Tag
-    # v0.23.6. Deliberately not following our nixpkgs: its packages are built
-    # and tested against its own pinned one, and its uv2nix venv selects the
-    # Python family from its own pm/lock.json (3.14), so a second, independent
-    # nixpkgs evaluation is the supported shape.
+    # v0.23.6. Not followed to nixpkgs. This flake's nixpkgs (f13cc226,
+    # 2026-12-06) does not build the messaging package: nodejs 26 pulls
+    # ffmpeg, whose patchelf 0.15.2 patch fails to apply. Hermes keeps the
+    # nixpkgs it was locked and tested with. Cyclops-only specialArg, below.
     hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.6";
   };
 

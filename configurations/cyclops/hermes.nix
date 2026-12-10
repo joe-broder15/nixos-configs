@@ -55,8 +55,9 @@ let
   llmContext = 524288;
   embeddingModel = "embeddinggemma-2";
   embeddingBaseUrl = "http://127.0.0.1:8090/v1";
-  # What GET /v1/embeddings on the running gufo-embedding unit returns:
-  # 768 floats. Mem0's qdrant collection is sized from this.
+  # Gufo v0.40.0 docs/models/embeddinggemma-2.md: the served model emits
+  # 768-dimensional vectors (dimensions 128/256/512/768 are also accepted;
+  # 768 is the default). Mem0's qdrant collection is sized from this.
   embeddingDims = 768;
   searxngUrl = "http://127.0.0.1:8888";
   # gufo's audio units (configurations/common/ai-stack.nix): Qwen3-TTS
@@ -182,35 +183,57 @@ with urllib.request.urlopen(request, timeout=120) as response, open(output_path,
     dontCheckRuntimeDeps = true;
   };
 
-  # The Mem0 OSS backend reads $HERMES_HOME/mem0.json (hermesHomeFiles puts
-  # it there on every activation). The qdrant path is relative to the agent's
-  # home, which the plugin expanduser()s, so it survives both deployment
-  # modes: /home/hermes inside the container (host: /var/lib/hermes/home),
-  # /var/lib/hermes on the host. gufo needs no API key; "local" is the same
-  # placeholder Open WebUI uses for it.
+  # The Mem0 plugin (hermes-plugin-mem0 _load_config) defaults mode to
+  # "platform" and only builds the local SDK from the nested "oss" object.
+  # Top-level llm/embedder/vector_store are ignored, and platform mode then
+  # requires MEM0_API_KEY. mode = "oss" plus that nested object is the shape
+  # _setup._finish_oss writes and OSSBackend reads.
+  #
+  # OSSBackend copies embedder.config.embedding_dims onto
+  # vector_store.config.embedding_model_dims (the QdrantConfig field).
+  # embeddinggemma-2 is not in the plugin's KNOWN_DIMS, so the dimension has
+  # to be set here. Gufo's EmbeddingGemma 2 card (docs/models/embeddinggemma-2.md
+  # at gufo v0.40.0) says the model emits 768-d vectors and accepts a
+  # dimensions request of 128, 256, 512, or 768; mem0's OpenAI embedder
+  # forwards embedding_dims as that parameter. 768 is the model's default.
+  #
+  # The qdrant provider with a path and no host/url is the plugin's local
+  # store: an embedded database, no Qdrant server. expanduser() resolves "~"
+  # against HOME. Container mode sets HOME=/home/hermes, bind-mounted from
+  # /var/lib/hermes/home, and the module creates the container with
+  # --network=host, so the 127.0.0.1 URLs below are the host's gufo ports.
+  # The SDK's history sqlite is separate from mem0.json (OSSBackend does not
+  # pass history_db_path). It defaults to $MEM0_DIR/history.db or
+  # ~/.mem0/history.db, which lands on that same home mount.
+  # gufo needs no API key; "local" is the non-empty placeholder the plugin's
+  # OpenAI OSS path requires (config api_key, else OPENAI_API_KEY).
   mem0Config = builtins.toJSON {
-    llm = {
-      provider = "openai";
-      config = {
-        model = llmModel;
-        openai_base_url = llmBaseUrl;
-        api_key = "local";
+    mode = "oss";
+    oss = {
+      llm = {
+        provider = "openai";
+        config = {
+          model = llmModel;
+          openai_base_url = llmBaseUrl;
+          api_key = "local";
+        };
       };
-    };
-    embedder = {
-      provider = "openai";
-      config = {
-        model = embeddingModel;
-        openai_base_url = embeddingBaseUrl;
-        api_key = "local";
-        embedding_dims = embeddingDims;
+      embedder = {
+        provider = "openai";
+        config = {
+          model = embeddingModel;
+          openai_base_url = embeddingBaseUrl;
+          api_key = "local";
+          embedding_dims = embeddingDims;
+        };
       };
-    };
-    vector_store = {
-      provider = "qdrant";
-      config = {
-        path = "~/mem0_qdrant";
-        collection_name = "hermes";
+      vector_store = {
+        provider = "qdrant";
+        config = {
+          path = "~/mem0_qdrant";
+          collection_name = "hermes";
+          embedding_model_dims = embeddingDims;
+        };
       };
     };
   };
@@ -279,8 +302,13 @@ in
     environmentFiles = [ config.sops.templates."hermes.env".path ];
     environment = {
       # Not a secret. The container shares the host network, so the host
-      # loopback SearXNG answers here.
+      # loopback SearXNG answers here. plugins/web/searxng reads SEARXNG_URL;
+      # settings.web.search_backend selects that provider.
       SEARXNG_URL = searxngUrl;
+      # mem0.memory.telemetry reads this once, at import. The module writes
+      # environment into $HERMES_HOME/.env and the CLI loads that before
+      # plugins import. "false" is the SDK's off switch (true/1/yes are on).
+      MEM0_TELEMETRY = "false";
     };
 
     settings = {
@@ -386,15 +414,18 @@ in
   };
 
   systemd.services.hermes-agent = {
-    # Ordering only: the gateway retries its endpoints per request, so it
-    # comes up even while a gufo model is still loading.
+    # The module has no option for extra unit dependencies. NixOS merges
+    # these lists into the unit it generates. Ordering only: the gateway
+    # retries its endpoints per request, so it comes up even while a model
+    # is still loading. Chat is llama-swap (there is no gufo-llm.service).
+    # Mem0's embedder is gufo-embedding. Search is searx.
     after = [
-      "gufo-llm.service"
+      "llama-swap.service"
       "gufo-embedding.service"
       "searx.service"
     ];
     wants = [
-      "gufo-llm.service"
+      "llama-swap.service"
       "gufo-embedding.service"
       "searx.service"
     ];

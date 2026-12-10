@@ -929,7 +929,10 @@ in
             }
             {
               # configurations/cyclops/hermes.nix configures the service; the
-              # Webapp portal sits behind nginx at this name.
+              # Webapp portal sits behind nginx at this name. Self-hosted
+              # tiles use a homarr logo when that asset is the service
+              # (PRs #72/#73). The CDN file named hermes is a different mark,
+              # so this tile uses an icon, the same way Gufo does.
               name = "Hermes";
               icon = "fas fa-robot";
               url = "https://hermes.${baseDomain}";
