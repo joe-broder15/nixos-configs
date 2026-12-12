@@ -1,10 +1,7 @@
 {
   imports = [
     ../common/server.nix
-    (import ../common/wireguard.nix {
-      secretKey = "wireguard_secrets/homelab_proton_vpn_config";
-      qbittorrentOnly = true;
-    })
+    ../common/server-wireguard.nix
     ../common/ai-stack.nix
     ../common/tailscale.nix
     ./comfyui.nix
