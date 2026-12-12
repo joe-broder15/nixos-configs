@@ -1,19 +1,13 @@
 { pkgs, ... }:
 
 let
-  # Not packaged in nixpkgs. Pin gpakosz/.tmux in the store so ~/.tmux.conf
-  # can symlink at it; activation does not clone the repo into $HOME.
   oh-my-tmux = pkgs.fetchFromGitHub {
     owner = "gpakosz";
     repo = ".tmux";
-    rev = "58a3dcc0d718ec0fa1c0d5a2fddd640a1ad7a5b7"; # 2026-08-08
+    rev = "58a3dcc0d718ec0fa1c0d5a2fddd640a1ad7a5b7";
     hash = "sha256-YDzbZVFhrAMBhOI8HVDxR3rEPkrEwG57IUbnZicmfn4=";
   };
 
-  # Same sample upstream ships, with mouse mode on and the Powerline
-  # separators (\uE0B0–\uE0B3) active. The "|" separators stay commented.
-  # GohuFont Nerd Font already has those glyphs. The build fails if the
-  # lines move, so a pin bump cannot silently drop the overrides.
   tmuxConfLocal = pkgs.runCommand "tmux.conf.local" { } ''
     sed \
       -e 's/^#set -g mouse on$/set -g mouse on/' \
@@ -38,8 +32,6 @@ let
   '';
 in
 {
-  # The shell half of .tmux.conf kills the server unless perl, sed, and awk
-  # are on PATH. grep is the other tool the upstream install checks for.
   home.packages = with pkgs; [
     tmux
     perl
@@ -48,11 +40,8 @@ in
     gnugrep
   ];
 
-  # Symlink to the pinned upstream file. Do not edit it.
   home.file.".tmux.conf".source = "${oh-my-tmux}/.tmux.conf";
 
-  # Future overrides belong in this module, not in a hand-edited home file.
-  # force makes a rebuild replace an existing ~/.tmux.conf.local.
   home.file.".tmux.conf.local" = {
     source = tmuxConfLocal;
     force = true;

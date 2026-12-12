@@ -1,5 +1,4 @@
 {
-  # networking.hostName is set per-host in each configuration.nix.
   networking.networkmanager.enable = true;
 
   time.timeZone = "America/Los_Angeles";
@@ -22,15 +21,12 @@
     variant = "";
   };
 
-  # Required since this repo's configs are consumed as flake outputs.
   nix.settings.experimental-features = [
     "nix-command"
     "flakes"
   ];
 
-  # Needed for unfree packages like resilio-sync (common/resilio.nix).
   nixpkgs.config.allowUnfree = true;
 
-  # Do not change; tracks the NixOS release that initialized stateful data paths.
   system.stateVersion = "25.05";
 }

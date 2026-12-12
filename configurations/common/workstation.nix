@@ -1,6 +1,3 @@
-# Shared ThinkPad and desktop profile. The host file keeps the hostname, the
-# boot loader, the WireGuard secret, and that machine's extras (Firefox;
-# NVIDIA and the DualShock rules).
 { secretKey }:
 { pkgs, ... }:
 {
@@ -8,15 +5,12 @@
     ./base.nix
     ./crypto.nix
     ./synology.nix
-    # baseDomain for the port table. Workstations do not serve these URLs;
-    # hosts.nix reads the Proxmox address out of the same attrset.
     ./domain.nix
     ./ports.nix
     ./resilio.nix
     ./hosts.nix
     ./logitech.nix
     (import ./github-cli.nix { user = "zircon"; })
-    # Full-tunnel client. The server profile passes qbittorrentOnly instead.
     (import ./wireguard.nix { inherit secretKey; })
   ];
 
@@ -56,11 +50,6 @@
     zsh
     home-manager
     gnome-tweaks
-    # Wayland clipboard tools (wl-paste/wl-copy). Both workstations run GNOME
-    # on Wayland, and TUIs like OpenCode and Claude Code shell out to these to
-    # read the clipboard on Linux; without them a paste is a silent no-op.
-    # xclip is deliberately not added: on Wayland the tools prefer it and
-    # route through the XWayland bridge, which cannot see Wayland clipboard.
     wl-clipboard
   ];
 }

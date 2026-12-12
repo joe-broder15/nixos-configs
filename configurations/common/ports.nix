@@ -1,6 +1,3 @@
-# Ports and public URLs that the server profile, the reverse proxy, Homer,
-# Resilio, and the DDNS updater share. Workstations keep Resilio on `listen`;
-# the server profile sets `proxied`. ai-stack.nix keeps its own port bindings.
 { baseDomain, ... }:
 let
   site = name: {
