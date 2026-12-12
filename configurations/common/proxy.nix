@@ -23,8 +23,27 @@ let
     ${ports.resilio.host} = ports.resilio.proxied;
     ${ports.ddns.host} = ports.ddns.port;
   };
+
+  longLivedProxyLocation = port: {
+    proxyPass = "http://127.0.0.1:${toString port}";
+    proxyWebsockets = true;
+    extraConfig = ''
+      proxy_read_timeout 3600s;
+      proxy_send_timeout 3600s;
+      proxy_buffering off;
+    '';
+  };
+
+  longLivedProxy = port: {
+    forceSSL = true;
+    useACMEHost = baseDomain;
+    locations."/" = longLivedProxyLocation port;
+  };
 in
 {
+  _module.args.longLivedProxyLocation = longLivedProxyLocation;
+  _module.args.longLivedProxy = longLivedProxy;
+
   sops.secrets."namecheap_secrets/namecheap_api_user" = { };
   sops.secrets."namecheap_secrets/namecheap_api_key" = { };
 

@@ -3,6 +3,7 @@
   lib,
   pkgs,
   baseDomain,
+  longLivedProxy,
   ...
 }:
 
@@ -72,16 +73,6 @@ let
     doCheck = false;
     pythonImportsCheck = [ "sox" ];
   });
-
-  proxyLocation = {
-    proxyPass = "http://127.0.0.1:${toString comfyPort}";
-    proxyWebsockets = true;
-    extraConfig = ''
-      proxy_read_timeout 3600s;
-      proxy_send_timeout 3600s;
-      proxy_buffering off;
-    '';
-  };
 in
 {
   services.comfyui = {
@@ -163,10 +154,7 @@ in
     "video"
   ];
 
-  services.nginx.virtualHosts."comfyui.${baseDomain}" = {
-    forceSSL = true;
-    useACMEHost = baseDomain;
-    locations."/" = proxyLocation;
+  services.nginx.virtualHosts."comfyui.${baseDomain}" = longLivedProxy comfyPort // {
     extraConfig = ''
       client_max_body_size 8192m;
     '';

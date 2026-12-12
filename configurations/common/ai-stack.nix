@@ -4,6 +4,8 @@
   pkgs,
   baseDomain,
   gufo,
+  longLivedProxy,
+  longLivedProxyLocation,
   ...
 }:
 
@@ -93,23 +95,9 @@ let
 
   logo = name: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${name}.png";
 
-  proxyLocation = port: {
-    proxyPass = "http://127.0.0.1:${toString port}";
-    proxyWebsockets = true;
-    extraConfig = ''
-      proxy_read_timeout 3600s;
-      proxy_send_timeout 3600s;
-      proxy_buffering off;
-    '';
-  };
-  localProxy = port: {
-    forceSSL = true;
-    useACMEHost = baseDomain;
-    locations."/" = proxyLocation port;
-  };
   largeUploadProxy =
     port:
-    localProxy port
+    longLivedProxy port
     // {
       extraConfig = ''
         client_max_body_size 1024m;
@@ -589,9 +577,9 @@ in
       services.nginx.virtualHosts = {
         "gufo.${baseDomain}" = largeUploadProxy llmPort;
         "openwebui.${baseDomain}" = lib.recursiveUpdate (largeUploadProxy openWebuiPort) {
-          locations."/ws/socket.io" = proxyLocation openWebuiPort;
+          locations."/ws/socket.io" = longLivedProxyLocation openWebuiPort;
         };
-        ${searxHost} = localProxy searxPort;
+        ${searxHost} = longLivedProxy searxPort;
       };
 
       services.homer.settings.services = [

@@ -2,22 +2,13 @@
   config,
   pkgs,
   baseDomain,
+  longLivedProxy,
   ...
 }:
 let
   sillytavernPort = 8000;
 
   configFile = "${pkgs.sillytavern}/lib/node_modules/sillytavern/default/config.yaml";
-
-  proxyLocation = {
-    proxyPass = "http://127.0.0.1:${toString sillytavernPort}";
-    proxyWebsockets = true;
-    extraConfig = ''
-      proxy_read_timeout 3600s;
-      proxy_send_timeout 3600s;
-      proxy_buffering off;
-    '';
-  };
 in
 {
   services.sillytavern = {
@@ -46,10 +37,7 @@ in
     serviceConfig.EnvironmentFile = [ config.sops.templates."sillytavern.env".path ];
   };
 
-  services.nginx.virtualHosts."sillytavern.${baseDomain}" = {
-    forceSSL = true;
-    useACMEHost = baseDomain;
-    locations."/" = proxyLocation;
+  services.nginx.virtualHosts."sillytavern.${baseDomain}" = longLivedProxy sillytavernPort // {
     extraConfig = ''
       # Character cards, lorebooks, backgrounds and avatars upload through ST.
       client_max_body_size 1024m;
