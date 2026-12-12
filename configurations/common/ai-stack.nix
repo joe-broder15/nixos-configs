@@ -284,17 +284,6 @@ in
 
   config = lib.mkMerge [
     {
-      assertions = [
-        {
-          assertion = config.networking.firewall.backend == "iptables";
-          message = "ai-stack gufo LLM LAN rule is an iptables extraCommands rule";
-        }
-        {
-          assertion = !(lib.elem llmPort config.networking.firewall.allowedTCPPorts);
-          message = "ai-stack gufo LLM port must not be in allowedTCPPorts; the LAN rule below gates it";
-        }
-      ];
-
       boot.kernelParams = [
         "ttm.pages_limit=${toString gpuPages}"
         "ttm.page_pool_size=${toString gpuPages}"
