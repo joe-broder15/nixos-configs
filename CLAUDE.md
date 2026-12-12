@@ -2,19 +2,25 @@
 
 This repo defines NixOS configurations for homelab machines, built with flakes.
 
+## Code comments
+
+Code files in this repository must not contain comments. That covers Nix (`*.nix`), shell scripts (`*.sh` and any other file with a `sh` or `bash` shebang, including `.githooks/pre-commit`), Python (`*.py`), and YAML (`*.yml` / `*.yaml`, including `.github/workflows/` and `.sops.yaml`). `scripts/check-no-comments.py` enforces the rule, and `.github/workflows/flake-check.yml` runs it on pull requests and on pushes to `main`. Do not add this check to `flake.nix`.
+
+The check follows the language lexer. It rejects Nix `#` line comments and `/* ... */` block comments (a block comment ends at the first `*/`, as Nix does), shell `#` comments, Python `#` comments, and YAML `#` comments. It leaves `#` inside strings, including Nix indented strings, URLs, and hex colors. It leaves shell `${#...}` and `${var#pattern}`, and it leaves shebang lines (`#!...`). Markdown (`*.md`), everything under `secrets/`, and `flake.lock` are outside the rule.
+
 ## Layout
 
 - `configurations/` — software/service configs, grouped by host.
 - `hardware/` — generated per-machine hardware scans, one file per machine, separate from the software configs.
 - `home/` — standalone Home Manager configs, one file per user.
 - `flake.nix` — pairs each host's software module with that host's file under `hardware/` into a `nixosConfiguration`, and exposes Home Manager configs as `homeConfigurations`.
-- `scripts/` — helper scripts to assist with deployment.
+- `scripts/` — deployment helpers and the no-comments check.
 
 ```
 .
 ├── .github/
 │   └── workflows/
-│       └── flake-check.yml                # Runs `nix flake check` on pull requests and pushes to main.
+│       └── flake-check.yml                # Runs `scripts/check-no-comments.py` and `nix flake check` on pull requests and pushes to main.
 ├── .sops.yaml                             # SOPS creation rules and public Age recipients for encrypted files under secrets/.
 ├── README.md                              # Short repo overview, rebuild commands, and new-host bootstrap (flakes, unfree, Age keys).
 ├── flake.nix                              # Defines NixOS/Home Manager outputs and imports sops-nix; grok-bot, OpenChamber v2.8.2, and gufo v0.40.0 are inputs (OpenChamber follows nixpkgs; gufo keeps its own ROCm/rust-overlay pins) and Brave comes from a pinned nixpkgs; the top-level nixConfig trusts gufo.cachix.org so the prebuilt GPU closure is fetched, not source-built; mkHost takes a software module and a hardware file as separate arguments. The cyclops call passes the OpenChamber and gufo flakes as specialArgs; the other hosts pass none.
@@ -70,6 +76,7 @@ This repo defines NixOS configurations for homelab machines, built with flakes.
 ├── secrets/
 │   └── common.yaml                        # SOPS-encrypted shared secrets: Synology CIFS credentials (homelab, thinkpad, and desktop), Namecheap API credentials (common/proxy.nix ACME DNS challenge), the OpenAI API key (llm_providers/openai_key, no longer used), the Discord bot token/allowed user ID (discord_secrets, no longer used), and the OpenClaw gateway token (openclaw/gateway_token, no longer used), per-host WireGuard wg0 configs (homelab, thinkpad, and desktop, common/wireguard.nix), the DDNS Updater Namecheap account password (common/namecheap-ddns-updater.nix, used by homelab and cyclops; domain and provider are no longer sops-sourced), and Resilio Sync's license/WebUI credentials (common/resilio.nix, used by homelab, cyclops, thinkpad, and desktop), the GitHub CLI PAT (github_secrets/gh_token, common/github-cli.nix, used by thinkpad, desktop, and cyclops), the SearXNG secret (searxng/secret, common/ai-stack.nix, cyclops), the OpenChamber UI password (openchamber/ui_password, configurations/cyclops/openchamber.nix, cyclops), the SillyTavern basic-auth password (sillytavern/basic_auth_password, configurations/cyclops/sillytavern.nix, cyclops), and the Tailscale auth key (tailscale/auth_key, common/tailscale.nix, used by thinkpad, desktop, and cyclops).
 └── scripts/
+    ├── check-no-comments.py               # Syntax-aware check that Nix, shell, Python, and YAML code files contain no comments. `.github/workflows/flake-check.yml` runs it.
     ├── pull-and-rebuild.sh                # Pulls latest changes and runs nixos-rebuild switch for a given configuration.
     ├── pull-and-rebuild-home.sh           # Pulls latest changes and runs home-manager switch for a given home configuration.
     ├── rebuild.sh                         # Runs nixos-rebuild switch for a given configuration, no git pull.
