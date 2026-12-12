@@ -3,6 +3,7 @@
   pkgs,
   baseDomain,
   openchamber,
+  longLivedProxy,
   ...
 }:
 
@@ -43,16 +44,6 @@ let
       ];
     }
   );
-
-  proxyLocation = {
-    proxyPass = "http://127.0.0.1:${toString openchamberPort}";
-    proxyWebsockets = true;
-    extraConfig = ''
-      proxy_read_timeout 3600s;
-      proxy_send_timeout 3600s;
-      proxy_buffering off;
-    '';
-  };
 
   hardenedService = {
     NoNewPrivileges = true;
@@ -137,10 +128,7 @@ in
     };
   };
 
-  services.nginx.virtualHosts."openchamber.${baseDomain}" = {
-    forceSSL = true;
-    useACMEHost = baseDomain;
-    locations."/" = proxyLocation;
+  services.nginx.virtualHosts."openchamber.${baseDomain}" = longLivedProxy openchamberPort // {
     extraConfig = ''
       client_max_body_size 1024m;
     '';
