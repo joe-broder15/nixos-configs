@@ -28,10 +28,6 @@
   ];
 
   services = {
-    openssh = {
-      enable = true;
-    };
-
     qbittorrent = {
       enable = true;
       openFirewall = true;
