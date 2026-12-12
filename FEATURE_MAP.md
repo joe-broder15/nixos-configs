@@ -13,8 +13,9 @@
 | Output | Software | Hardware | Imports | specialArgs |
 | --- | --- | --- | --- | --- |
 | `nixosConfigurations.homelab-proxmox` | `configurations/homelab/configuration.nix` | `hardware/homelab-proxmox.nix` | `configurations/common/server.nix` | none |
-| `nixosConfigurations.homelab-proxmox` | | | `configurations/common/wireguard.nix` | |
-| `nixosConfigurations.cyclops` | `configurations/cyclops/configuration.nix` | `hardware/cyclops.nix` | `configurations/common/server.nix` `configurations/common/wireguard.nix` | openchamber gufo |
+| `nixosConfigurations.homelab-proxmox` | | | `configurations/common/server-wireguard.nix` | |
+| `nixosConfigurations.cyclops` | `configurations/cyclops/configuration.nix` | `hardware/cyclops.nix` | `configurations/common/server.nix` | openchamber gufo |
+| `nixosConfigurations.cyclops` | | | `configurations/common/server-wireguard.nix` | |
 | `nixosConfigurations.cyclops` | | | `configurations/common/ai-stack.nix` `configurations/common/tailscale.nix` `configurations/cyclops/comfyui.nix` | |
 | `nixosConfigurations.cyclops` | | | `configurations/cyclops/comfy-cli.nix` `configurations/cyclops/openchamber.nix` `configurations/cyclops/sillytavern.nix` | |
 | `nixosConfigurations.thinkpad` | `configurations/thinkpad/configuration.nix` | `hardware/thinkpad.nix` | `configurations/common/workstation.nix` `configurations/common/tailscale.nix` | none |
@@ -100,6 +101,5 @@
 | `smb_secrets/synology_creds/username` | `configurations/common/synology.nix` |
 | `tailscale/auth_key` | `configurations/common/tailscale.nix` |
 | `wireguard_secrets/desktop_proton_vpn_config` | `configurations/desktop/configuration.nix` |
-| `wireguard_secrets/homelab_proton_vpn_config` | `configurations/cyclops/configuration.nix` |
-| `wireguard_secrets/homelab_proton_vpn_config` | `configurations/homelab/configuration.nix` |
+| `wireguard_secrets/homelab_proton_vpn_config` | `configurations/common/server-wireguard.nix` |
 | `wireguard_secrets/thinkpad_proton_vpn_config` | `configurations/thinkpad/configuration.nix` |
