@@ -62,11 +62,13 @@ let
   qwen3TtsRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
   qwen3TtsRev = "0c0e3051f131929182e2c023b9537f8b1c68adfe";
 
-  qwen3TtsFetch = path: sha256: pkgs.fetchurl {
-    url = "https://huggingface.co/${qwen3TtsRepo}/resolve/${qwen3TtsRev}/${path}";
-    inherit sha256;
-    name = lib.last (lib.splitString "/" path);
-  };
+  qwen3TtsFetch =
+    path: sha256:
+    pkgs.fetchurl {
+      url = "https://huggingface.co/${qwen3TtsRepo}/resolve/${qwen3TtsRev}/${path}";
+      inherit sha256;
+      name = lib.last (lib.splitString "/" path);
+    };
 
   qwen3TtsCustomVoice =
     let
@@ -474,18 +476,18 @@ in
 
       networking.firewall.extraCommands = lib.concatStringsSep "\n" (
         lib.flatten (
-          map (
-            port: [
+          map
+            (port: [
               "iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString port} -j nixos-fw-accept"
               "iptables -A nixos-fw -i tailscale0 -p tcp --dport ${toString port} -j nixos-fw-accept"
+            ])
+            [
+              llmPort
+              embeddingPort
+              rerankPort
+              asrPort
+              ttsPort
             ]
-          ) [
-            llmPort
-            embeddingPort
-            rerankPort
-            asrPort
-            ttsPort
-          ]
         )
       );
 
