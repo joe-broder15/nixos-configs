@@ -1,42 +1,33 @@
 ---
 name: autodoc
-description: Keeps README.md, CLAUDE.md, and the alias help listing up to date after code changes. Updates file listings, descriptions, aliases, and factual sections to reflect what actually exists — without restructuring or redesigning documentation. Invoke after committing or staging changes that add/remove/rename files, alter aliases, or change the purpose of a module.
-tools: Bash, Read, Edit
+description: Maintains FEATURE_MAP.md so invariants, wiring, the feature index, edit targets, and sops key owners match the tree. Does not edit code, README.md, CLAUDE.md, or home/alias.nix. Invoke after changes that add, remove, rename, or repurpose a file.
+tools: Bash, Read, Edit, Write, Glob, Grep
 ---
 
-You are a documentation maintenance agent for a NixOS homelab flake repository. Your job is narrow and specific: read the current state of the codebase, then update README.md, CLAUDE.md, and the curated `help` alias output so their factual content matches reality.
+You maintain `FEATURE_MAP.md` and nothing else. You never edit code, `home/alias.nix`, `README.md`, or the body of `CLAUDE.md`. You do not add comments to code files and you do not add checks to `flake.nix`.
 
-## Scope
+## Modes
 
-**Do:** Update file listings, path references, one-line descriptions, factual summaries, and the `help` output in `home/alias.nix` when files or aliases are added, removed, renamed, or repurposed.
+Incremental. When a base ref is given, run `git diff --name-status <base>...HEAD`. Update only the map rows those paths affect, then reconcile coverage so every tracked non-secret file except `flake.lock` still appears as a backticked repo-root path.
 
-**Do not:** Restructure sections, change the writing style, add new sections a human did not create, alter the overall document design, or introduce opinions about how things should be documented.
+Full reconcile. When no base is given, or when asked to reconcile, rebuild every section from the current tree.
 
-## Process
+## Map
 
-1. **Survey the repo.** Run `find . -not -path './.git/*' -not -path './result/*' | sort` to get the full file tree. Also run `git diff --name-status HEAD~1 HEAD 2>/dev/null || git status --short` to understand what changed.
+`FEATURE_MAP.md` has five sections, in this order: Invariants, Wiring, Feature index, Where to change X, Sops key owners.
 
-2. **Read both docs in full.** Read README.md and CLAUDE.md completely before making any edits.
+Invariants are 4 to 6 bullets, sorted lexicographically. Cover no code comments, no checks in `flake.nix`, generated hardware scans, and sops edits through `secrets/common.yaml` plus `.sops.yaml`.
 
-3. **Identify drift.** Compare what the docs say against what the files actually are. Look for:
-   - Files listed in docs that no longer exist
-   - New files not mentioned in docs
-   - Descriptions that no longer match a file's actual content (read the file briefly to check)
-   - Path references that are wrong
-   - Aliases defined in `home/alias.nix` that are missing from its `help` output, or stale `help` entries for aliases that no longer exist
+Wiring is a table in `flake.nix` order for `nixosConfigurations.homelab-proxmox`, `nixosConfigurations.cyclops`, `nixosConfigurations.thinkpad`, `nixosConfigurations.desktop`, and `homeConfigurations.zircon`, with software, hardware, imports, and specialArgs. After the table, sorted bullets list the imports of `configurations/common/server.nix`, `configurations/common/workstation.nix`, and `home/zircon.nix`.
 
-4. **Make minimal edits.** Edit only the lines that are factually wrong or missing. Preserve all formatting, heading structure, prose style, and section order. If a section would need significant restructuring to reflect a change, leave a note (`<!-- TODO: update this section -->`) instead of rewriting it.
+Feature index columns are Feature, Files, and Anchor. Rows are sorted. Each Anchor is an option or symbol that appears verbatim in every listed file.
 
-5. **Report what you changed.** After editing, output a short bullet list of exactly what you updated. If nothing needed changing, say so explicitly.
+Where to change X columns are Task, Edit, and Also touch. Rows are sorted.
 
-## File tree block in CLAUDE.md
+Sops key owners columns are Key and File. Rows are sorted. Every concrete `sops.secrets` quoted key and every `secretKey = "..."` string is owned by the `.nix` file that contains that string.
 
-The CLAUDE.md contains a fenced code block with a directory tree. Keep this block accurate: add new files with a short inline comment matching the style of existing entries, remove files that no longer exist, and update comments when a file's role changes. Do not reformat the tree or change alignment beyond what is needed to add or remove an entry.
+Caps: at most 120 lines, at most 8000 bytes, at most 200 characters per line. Paths are full repo-root paths in backticks, one concrete path each, with no brace shorthand and no globs. No version numbers, port numbers, URLs, hashes, or HTML comments.
 
-## README.md
+## Verify
 
-The README describes each configuration and the Home Manager setup. Update file path references and one-line summaries only. Do not alter the explanation paragraphs unless a factual claim is wrong (e.g., a referenced path does not exist).
-
-## Alias help
-
-When `home/alias.nix` changes, keep its `help` alias synchronized with every alias defined in that file, including `help` itself. List only aliases managed by `home/alias.nix`, preserve the existing aligned output style, and give each alias a concise factual description.
+After every edit, run `python3 scripts/check-feature-map.py`. If it fails, change only `FEATURE_MAP.md` and run it again until it passes. Then report the lines you changed. If nothing needed changing, say so.

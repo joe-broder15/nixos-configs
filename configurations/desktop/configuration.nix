@@ -1,7 +1,5 @@
 { config, ... }:
 
-# NVIDIA and the DualShock udev rules on top of ../common/workstation.nix.
-# Firefox stays on the ThinkPad. This machine uses its own WireGuard secret.
 {
   imports = [
     (import ../common/workstation.nix {
@@ -15,8 +13,6 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
-  # RTX 2080 Super (Turing). modesetting.enable is required for GDM/Wayland;
-  # open = false since proprietary is still the recommended driver for Turing.
   services.xserver.videoDrivers = [ "nvidia" ];
   hardware.graphics.enable = true;
   hardware.nvidia = {

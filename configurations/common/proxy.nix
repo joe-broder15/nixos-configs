@@ -9,7 +9,7 @@
 let
   mkProxy = proxyPass: {
     forceSSL = true;
-    useACMEHost = baseDomain; # all vhosts share the one wildcard cert keyed by baseDomain below
+    useACMEHost = baseDomain;
     locations."/" = {
       inherit proxyPass;
       proxyWebsockets = true;
@@ -18,23 +18,37 @@ let
 
   localProxy = port: mkProxy "http://127.0.0.1:${toString port}";
 
-  # Simple vhosts: just proxy to a local port, no extra nginx config needed.
-  # Resilio's vhost is the proxied port. The server profile sets the daemon
-  # to that same value; workstations never import this file and stay on listen.
   simplePorts = {
     ${ports.plex.host} = ports.plex.port;
     ${ports.resilio.host} = ports.resilio.proxied;
     ${ports.ddns.host} = ports.ddns.port;
   };
+
+  longLivedProxyLocation = port: {
+    proxyPass = "http://127.0.0.1:${toString port}";
+    proxyWebsockets = true;
+    extraConfig = ''
+      proxy_read_timeout 3600s;
+      proxy_send_timeout 3600s;
+      proxy_buffering off;
+    '';
+  };
+
+  longLivedProxy = port: {
+    forceSSL = true;
+    useACMEHost = baseDomain;
+    locations."/" = longLivedProxyLocation port;
+  };
 in
 {
-  # ACME DNS-01 challenge credentials — separate from the ddns-updater's own
-  # namecheap secret in common/namecheap-ddns-updater.nix (different purpose).
+  _module.args.longLivedProxyLocation = longLivedProxyLocation;
+  _module.args.longLivedProxy = longLivedProxy;
+
   sops.secrets."namecheap_secrets/namecheap_api_user" = { };
   sops.secrets."namecheap_secrets/namecheap_api_key" = { };
 
   sops.templates."namecheap.env" = {
-    owner = "acme"; # the acme service runs as its own user and needs to read this file
+    owner = "acme";
     content = ''
       NAMECHEAP_API_USER=${config.sops.placeholder."namecheap_secrets/namecheap_api_user"}
       NAMECHEAP_API_KEY=${config.sops.placeholder."namecheap_secrets/namecheap_api_key"}
@@ -48,21 +62,17 @@ in
     acceptTerms = true;
     defaults.email = "joe.broder@proton.me";
 
-    # One cert object for the base zone, requesting a wildcard
     certs."${baseDomain}" = {
       domain = "*.${baseDomain}";
-      extraDomainNames = [ baseDomain ]; # also cover apex
-      dnsProvider = "namecheap"; # lego provider code
+      extraDomainNames = [ baseDomain ];
+      dnsProvider = "namecheap";
       environmentFile = config.sops.templates."namecheap.env".path;
 
-      # Make the resulting cert readable by nginx
       group = config.services.nginx.group;
     };
   };
 
   services.nginx.virtualHosts = lib.mapAttrs (_: localProxy) simplePorts // {
-    # homer.nix's services.homer module already creates this vhost's serving
-    # config (virtualHost.nginx.enable); this entry only adds TLS to it.
     ${ports.homer.host} = {
       useACMEHost = baseDomain;
       forceSSL = true;

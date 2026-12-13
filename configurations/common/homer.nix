@@ -1,7 +1,6 @@
-{ ports, ... }: # service URLs from ports.nix; baseDomain is applied there
+{ ports, ... }:
 
 let
-  # Pulls icons from an external CDN at render time — no local asset caching.
   logo = name: "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/${name}.png";
 in
 {
@@ -9,7 +8,7 @@ in
     enable = true;
     virtualHost = {
       domain = ports.homer.host;
-      nginx.enable = true; # generates the vhost's serving config; proxy.nix only layers TLS on top
+      nginx.enable = true;
     };
     settings = {
       title = "Club Tropical Excellent";
@@ -41,13 +40,11 @@ in
               url = ports.ddns.url;
             }
             {
-              # proxy.nix reverse-proxies this to the LAN address in ports.nix.
               name = "Proxmox";
               logo = logo "proxmox";
               url = ports.proxmox.url;
             }
             {
-              # Plain LAN IP, not proxied — router's own UI handles its own TLS/auth.
               name = "Router";
               logo = logo "router";
               url = "http://192.168.1.1";
@@ -59,19 +56,16 @@ in
           icon = "fas fa-globe";
           items = [
             {
-              # External site, not self-hosted/proxied — hence icon instead of logo.
               name = "AnimeZ";
               icon = "fas fa-tv";
               url = "https://animez.to";
             }
             {
-              # External site, not self-hosted/proxied — hence icon instead of logo.
               name = "proxybay";
               icon = "fas fa-skull-crossbones";
               url = "https://piratebay-proxylist.com/";
             }
             {
-              # Tailscale admin console.
               name = "Tailscale";
               logo = logo "tailscale";
               url = "https://login.tailscale.com/admin";

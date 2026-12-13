@@ -19,12 +19,9 @@
     ./opencode.nix
   ];
 
-  # Set explicitly (not mkDefault) so standalone `home-manager switch --flake .#zircon`
-  # works; the thinkpad NixOS module sets the same values via mkDefault to avoid conflict.
   home.username = "zircon";
   home.homeDirectory = "/home/zircon";
 
-  # Do not change; tracks the Home Manager release this config was written for.
   home.stateVersion = "24.11";
 
   home.packages = with pkgs; [
@@ -45,17 +42,13 @@
     gnomeExtensions.dash-to-panel
     tree
     fastfetch
-    dnsutils # dig, nslookup, host
+    dnsutils
     gparted
     popsicle
     htop
     emacs
   ];
 
-  # GNOME extensions installed via home.packages must be explicitly enabled by UUID.
-  # Dash to Panel reads its pinned/favorite apps from the same favorite-apps key
-  # GNOME Shell's default dash uses, rather than a separate setting of its own.
-  # Top-bar clock in 12-hour (AM/PM) format.
   dconf.settings."org/gnome/desktop/interface".clock-format = "12h";
 
   dconf.settings."org/gnome/shell" = {
@@ -86,7 +79,6 @@
     };
   };
 
-  # GohuFont is a bitmap font, so size must be 11 or 14.
   programs.alacritty = {
     enable = true;
     theme = "dracula";
@@ -99,8 +91,6 @@
 
   programs.home-manager.enable = true;
 
-  # Bootstrap a personal sops-nix admin AGE key on first activation, mirroring
-  # how configurations/common/crypto.nix auto-generates the host SSH key.
   home.activation.generateSopsAgeKey = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     KEY_FILE="$HOME/.config/sops/age/keys.txt"
     if [ ! -f "$KEY_FILE" ]; then
@@ -112,8 +102,6 @@
     fi
   '';
 
-  # Clone spacemacs on first activation only; never touches an existing
-  # ~/.emacs.d so it won't clobber local edits or block re-activation.
   home.activation.installSpacemacs = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     EMACS_DIR="$HOME/.emacs.d"
     if [ ! -d "$EMACS_DIR" ]; then

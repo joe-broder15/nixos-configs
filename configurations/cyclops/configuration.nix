@@ -1,13 +1,7 @@
 {
   imports = [
     ../common/server.nix
-    # Shared wireguard_secrets/homelab_proton_vpn_config on purpose while the
-    # Proxmox homelab is offline. qbittorrentOnly: wg0 is qBittorrent's exit,
-    # not this host's default route.
-    (import ../common/wireguard.nix {
-      secretKey = "wireguard_secrets/homelab_proton_vpn_config";
-      qbittorrentOnly = true;
-    })
+    ../common/server-wireguard.nix
     ../common/ai-stack.nix
     ../common/tailscale.nix
     ./comfyui.nix
