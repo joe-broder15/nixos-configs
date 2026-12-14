@@ -1,0 +1,370 @@
+{
+  config,
+  lib,
+  pkgs,
+  baseDomain,
+  hermesAgent,
+  aiStack,
+  longLivedProxy,
+  ...
+}:
+
+let
+  system = pkgs.stdenv.hostPlatform.system;
+
+  hermesWebappPort = 9120;
+  hermesNetwork = "hermes-net";
+  hermesBridge = "br-hermes";
+  hermesSubnet = "172.30.13.0/24";
+  hermesGateway = "172.30.13.1";
+  hermesEnv = "/var/lib/hermes/.hermes/.env";
+  hermesHostPorts = [
+    aiStack.llmPort
+    aiStack.embeddingPort
+    aiStack.asrPort
+    aiStack.ttsPort
+    aiStack.searxPort
+  ];
+
+  llmModel = aiStack.llmModel;
+  llmBaseUrl = "http://${hermesGateway}:${toString aiStack.llmPort}/v1";
+  llmContext = aiStack.llmContext;
+  embeddingModel = "embeddinggemma-2";
+  embeddingBaseUrl = "http://${hermesGateway}:${toString aiStack.embeddingPort}/v1";
+  embeddingDims = 768;
+  searxngUrl = "http://${hermesGateway}:${toString aiStack.searxPort}";
+  ttsUrl = "http://${hermesGateway}:${toString aiStack.ttsPort}/v1";
+  ttsModel = "qwen3-tts";
+  ttsVoice = "ryan";
+  asrUrl = "http://${hermesGateway}:${toString aiStack.asrPort}/v1";
+  asrModel = "qwen3-asr";
+
+  gufoTtsScript = pkgs.writeShellScript "gufo-tts" ''
+        exec ${pkgs.python3}/bin/python3 -c '
+    import json, sys, urllib.error, urllib.request
+
+    input_path, output_path, voice, model, response_format = sys.argv[1:6]
+    with open(input_path, encoding="utf-8") as fh:
+        text = fh.read()
+    body = json.dumps({
+        "model": model,
+        "voice": voice,
+        "input": text,
+        "response_format": response_format,
+    }).encode()
+    request = urllib.request.Request(
+        "${ttsUrl}/audio/speech",
+        data=body,
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response, open(output_path, "wb") as out:
+            out.write(response.read())
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")
+        sys.stderr.write("gufo tts HTTP %s: %s\n" % (exc.code, detail))
+        sys.exit(1)
+    except urllib.error.URLError as exc:
+        sys.stderr.write("gufo tts request failed: %s\n" % exc.reason)
+        sys.exit(1)
+    except OSError as exc:
+        sys.stderr.write("gufo tts io failed: %s\n" % exc)
+        sys.exit(1)
+    ' "$1" "$2" "$3" "$4" "$5"
+  '';
+
+  dockerRewriteSource = ''
+    import os, subprocess, sys
+    real = sys.argv[1]
+    args = sys.argv[2:]
+    if not args or args[0] != "create":
+        os.execv(real, [real, *args])
+    name = ""
+    prev = ""
+    for arg in args:
+        if prev == "--name":
+            name = arg
+        elif arg.startswith("--name="):
+            name = arg.split("=", 1)[1]
+        prev = arg
+    if name != "hermes-agent":
+        os.execv(real, [real, *args])
+    inspect = subprocess.run(
+        [real, "network", "inspect", "${hermesNetwork}"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    if inspect.returncode != 0:
+        subprocess.run(
+            [
+                real,
+                "network",
+                "create",
+                "--driver",
+                "bridge",
+                "--subnet",
+                "${hermesSubnet}",
+                "--gateway",
+                "${hermesGateway}",
+                "--opt",
+                "com.docker.network.bridge.name=${hermesBridge}",
+                "${hermesNetwork}",
+            ],
+            check=True,
+        )
+    rewritten = []
+    for arg in args:
+        if arg == "--network=host":
+            rewritten.extend(
+                [
+                    "--network=${hermesNetwork}",
+                    "--publish",
+                    "127.0.0.1:${toString hermesWebappPort}:${toString hermesWebappPort}",
+                ]
+            )
+        else:
+            rewritten.append(arg)
+    os.execv(real, [real, *rewritten])
+  '';
+
+  mem0Repo = pkgs.fetchgit {
+    url = "https://github.com/mem0ai/mem0.git";
+    rev = "cae3d8cda89437863e047a311688d7f44cceef60";
+    hash = "sha256-xo2sIkEgV2TGPEaz0edzaO8nAe/tTTI4xAjlY2zUKeY=";
+  };
+  mem0Plugin = pkgs.runCommand "hermes-plugin-mem0" { } ''
+    mkdir -p $out
+    cp -r ${mem0Repo}/integrations/hermes-plugin-mem0/. $out/
+  '';
+
+  pythonPkgs = config.services.hermes-agent.package.python.pkgs;
+
+  stripDeps =
+    pkg:
+    pkg.overrideAttrs (old: {
+      propagatedBuildInputs = [ ];
+      pythonImportsCheck = [ ];
+      dontCheckRuntimeDeps = true;
+      doCheck = false;
+      dontUsePytestCheck = true;
+      passthru = (old.passthru or { }) // {
+        requiredPythonModules = [ ];
+      };
+    });
+
+  mem0ai = pythonPkgs.buildPythonPackage rec {
+    pname = "mem0ai";
+    version = "2.2.1";
+    format = "pyproject";
+    src = pkgs.fetchPypi {
+      inherit pname version;
+      hash = "sha256-CZp9WDaJCNCgWmM8XaOSD2B6V9sA1PFogA3gWWaypKg=";
+    };
+    nativeBuildInputs = [ pythonPkgs.hatchling ];
+    propagatedBuildInputs = [
+      (stripDeps pythonPkgs.posthog)
+      pythonPkgs.pytz
+      (stripDeps pythonPkgs.qdrant-client)
+      (stripDeps pythonPkgs.sqlalchemy)
+    ];
+    pythonImportsCheck = [ ];
+    dontCheckRuntimeDeps = true;
+  };
+
+  mem0Config = builtins.toJSON {
+    mode = "oss";
+    oss = {
+      llm = {
+        provider = "openai";
+        config = {
+          model = llmModel;
+          openai_base_url = llmBaseUrl;
+          api_key = "local";
+        };
+      };
+      embedder = {
+        provider = "openai";
+        config = {
+          model = embeddingModel;
+          openai_base_url = embeddingBaseUrl;
+          api_key = "local";
+          embedding_dims = embeddingDims;
+        };
+      };
+      vector_store = {
+        provider = "qdrant";
+        config = {
+          path = "~/mem0_qdrant";
+          collection_name = "hermes";
+          embedding_model_dims = embeddingDims;
+        };
+      };
+    };
+  };
+
+  hermesEnvMode = pkgs.writeShellScript "hermes-env-mode" ''
+    if [ -e ${hermesEnv} ]; then
+      chown hermes:hermes ${hermesEnv}
+      chmod 0600 ${hermesEnv}
+    fi
+  '';
+in
+{
+  imports = [ hermesAgent.nixosModules.default ];
+
+  virtualisation.docker.package = pkgs.docker.unwrapped;
+
+  nixpkgs.overlays = [
+    (final: prev: {
+      docker =
+        let
+          rewrite = prev.writeShellScript "docker-hermes-bridge" ''
+            exec ${prev.python3}/bin/python3 -c ${prev.lib.escapeShellArg dockerRewriteSource} ${prev.docker}/bin/docker "$@"
+          '';
+        in
+        prev.symlinkJoin {
+          name = "docker-hermes-bridge";
+          paths = [ prev.docker ];
+          passthru.unwrapped = prev.docker;
+          meta.mainProgram = "docker";
+          postBuild = ''
+            rm $out/bin/docker
+            ln -s ${rewrite} $out/bin/docker
+          '';
+        };
+    })
+  ];
+
+  sops.secrets."discord_secrets/discord_bot_token" = { };
+  sops.secrets."discord_secrets/discord_allowed_user_id" = { };
+  sops.secrets."hermes/webapp_basic_auth_password" = { };
+  sops.secrets."hermes/webapp_basic_auth_secret" = { };
+
+  sops.templates."hermes.env" = {
+    restartUnits = [ "hermes-agent.service" ];
+    content = ''
+      DISCORD_BOT_TOKEN=${config.sops.placeholder."discord_secrets/discord_bot_token"}
+      DISCORD_ALLOWED_USERS=${config.sops.placeholder."discord_secrets/discord_allowed_user_id"}
+      HERMES_DASHBOARD_BASIC_AUTH_USERNAME=hermes
+      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=${config.sops.placeholder."hermes/webapp_basic_auth_password"}
+      HERMES_DASHBOARD_BASIC_AUTH_SECRET=${config.sops.placeholder."hermes/webapp_basic_auth_secret"}
+    '';
+  };
+
+  services.hermes-agent = {
+    package = hermesAgent.packages.${system}.messaging;
+
+    enable = true;
+
+    container.enable = true;
+    container.hostUsers = [ "user" ];
+    container.extraOptions = [
+      "--label"
+      "hermes.network=${hermesNetwork}"
+    ];
+    addToSystemPackages = true;
+
+    environmentFiles = [ config.sops.templates."hermes.env".path ];
+    environment = {
+      SEARXNG_URL = searxngUrl;
+      MEM0_TELEMETRY = "false";
+    };
+
+    settings = {
+      model = {
+        provider = "custom";
+        default = llmModel;
+        base_url = llmBaseUrl;
+        api_key = "local";
+        context_length = llmContext;
+      };
+
+      web = {
+        search_backend = "searxng";
+      };
+
+      tts = {
+        provider = "gufo";
+        providers = {
+          gufo = {
+            command = "${gufoTtsScript} '{input_path}' '{output_path}' '{voice}' '{model}' '{format}'";
+            voice = ttsVoice;
+            model = ttsModel;
+            voice_compatible = true;
+            output_format = "wav";
+          };
+        };
+      };
+
+      stt = {
+        provider = "openai";
+        openai = {
+          base_url = asrUrl;
+          api_key = "local";
+          model = asrModel;
+        };
+      };
+
+      webapp = {
+        enabled = true;
+        host = "0.0.0.0";
+        port = hermesWebappPort;
+        public_url = "https://hermes.${baseDomain}";
+      };
+
+      memory.provider = "mem0";
+      plugins.enabled = [ "mem0" ];
+    };
+
+    extraPlugins = [ mem0Plugin ];
+    extraPythonPackages = [
+      mem0ai
+      (stripDeps pythonPkgs.grpcio)
+      pythonPkgs.numpy
+      (stripDeps pythonPkgs.portalocker)
+      pythonPkgs.greenlet
+      pythonPkgs.backoff
+    ];
+    hermesHomeFiles."SOUL.md" = ''
+      You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler ("Great question," "I'd be happy to"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.
+    '';
+    hermesHomeFiles."mem0.json" = mem0Config;
+  };
+
+  systemd.services.hermes-agent = {
+    after = [
+      "llama-swap.service"
+      "gufo-embedding.service"
+      "searx.service"
+    ];
+    wants = [ "searx.service" ];
+    serviceConfig.ExecStartPre = lib.mkAfter [ hermesEnvMode ];
+  };
+
+  system.activationScripts.hermes-env-mode = lib.stringAfter [ "hermes-agent-setup" ] ''
+    if [ -e ${hermesEnv} ]; then
+      chown hermes:hermes ${hermesEnv}
+      chmod 0600 ${hermesEnv}
+    fi
+  '';
+
+  networking.firewall.extraCommands = ''
+    ip46tables -I nixos-fw 1 -i ${hermesBridge} -j nixos-fw-refuse
+    ip46tables -I nixos-fw 1 -i ${hermesBridge} -p tcp -m multiport --dports ${
+      lib.concatMapStringsSep "," toString hermesHostPorts
+    } -j nixos-fw-accept
+  '';
+
+  assertions = [
+    {
+      assertion = !(lib.elem aiStack.searxPort config.networking.firewall.allowedTCPPorts);
+      message = "SearXNG stays off allowedTCPPorts; Hermes reaches it only on ${hermesBridge}";
+    }
+    {
+      assertion = !(lib.elem hermesWebappPort config.networking.firewall.allowedTCPPorts);
+      message = "Hermes webapp port stays off allowedTCPPorts";
+    }
+  ];
+
+  services.nginx.virtualHosts."hermes.${baseDomain}" = longLivedProxy hermesWebappPort;
+}

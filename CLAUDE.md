@@ -18,6 +18,8 @@ The check follows the language lexer. It rejects Nix `#` line comments and `/* .
 - `flake.nix` — pairs each host's software module with that host's file under `hardware/` into a `nixosConfiguration`, and exposes Home Manager configs as `homeConfigurations`.
 - `scripts/` — deployment helpers, `scripts/check-no-comments.py`, and `scripts/check-feature-map.py`.
 
+Hermes Agent is the cyclops-only flake exception: `hermes-agent` at tag v0.23.6 is passed as the `hermesAgent` specialArg on cyclops alone, and it keeps its own nixpkgs pin because this repo's nixpkgs does not build the `messaging` package.
+
 ## Agents
 
 - **autodoc** (`.claude/agents/autodoc.md`) — Maintains `FEATURE_MAP.md` only. Incremental mode uses `git diff --name-status <base>...HEAD`; full reconcile rebuilds the map from the tree. It does not edit code, `home/alias.nix`, `README.md`, or the body of `CLAUDE.md`. It verifies with `python3 scripts/check-feature-map.py`. Invoke it after changes that add, remove, rename, or repurpose a file.

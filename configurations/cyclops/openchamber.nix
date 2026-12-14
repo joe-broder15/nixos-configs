@@ -4,14 +4,15 @@
   baseDomain,
   openchamber,
   longLivedProxy,
+  aiStack,
   ...
 }:
 
 let
   openchamberPort = 3000;
   stateDir = "/var/lib/openchamber";
-  modelContext = 524288;
-  modelId = "Qwen4-35B-A3B";
+  modelContext = aiStack.llmContext;
+  modelId = aiStack.llmModel;
   abliteratedModelId = "qwen4-35b-a3b-abliterated-q4";
   abliteratedContext = 262144;
   system = pkgs.stdenv.hostPlatform.system;
@@ -23,7 +24,7 @@ let
       providers.gufo = {
         name = "gufo";
         package = "aisdk:@ai-sdk/openai-compatible";
-        settings.baseURL = "http://127.0.0.1:8080/v1";
+        settings.baseURL = "http://127.0.0.1:${toString aiStack.llmPort}/v1";
         models.${modelId} = {
           name = modelId;
           limit.context = modelContext;
@@ -116,7 +117,7 @@ in
       OPENCHAMBER_DATA_DIR = "${stateDir}/.config/openchamber";
       OPENCODE_CONFIG = "${opencodeConfig}";
       DO_NOT_TRACK = "1";
-      SEARXNG_URL = "http://127.0.0.1:8888";
+      SEARXNG_URL = "http://127.0.0.1:${toString aiStack.searxPort}";
       SHELL = "${pkgs.bashInteractive}/bin/bash";
       GIT_AUTHOR_NAME = "joe-broder15";
       GIT_AUTHOR_EMAIL = "20146000+joe-broder15@users.noreply.github.com";

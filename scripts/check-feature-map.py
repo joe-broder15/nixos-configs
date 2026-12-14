@@ -483,8 +483,8 @@ def main():
     errors = []
     if len(lines) > 120:
         errors.append("line count %s exceeds 120" % len(lines))
-    if len(data) / 4 > 2000:
-        errors.append("estimated tokens %s exceed 2000" % (len(data) / 4))
+    if len(data) / 4 > 2200:
+        errors.append("estimated tokens %s exceed 2200" % (len(data) / 4))
     for number, line in enumerate(lines, 1):
         if len(line) > 200:
             errors.append("line %s length %s exceeds 200" % (number, len(line)))

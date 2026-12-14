@@ -8,6 +8,7 @@
     ./comfy-cli.nix
     ./openchamber.nix
     ./sillytavern.nix
+    ./hermes.nix
   ];
 
   networking.hostName = "cyclops";

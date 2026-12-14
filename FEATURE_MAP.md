@@ -2,11 +2,11 @@
 
 ## Invariants
 
-- Code files in Nix, shell, Python, and YAML have no comments; `scripts/check-no-comments.py` enforces it, and `flake.lock` is outside that scan.
-- Do not add checks or tests to `flake.nix`; `.github/workflows/flake-check.yml` runs `scripts/check-no-comments.py` and `scripts/check-feature-map.py`.
-- Generated scans in `hardware/` stay separate from the software modules `flake.nix` passes to `mkHost`.
-- Read `FEATURE_MAP.md` before editing; only `.claude/agents/autodoc.md` rewrites that map.
-- Sops secrets are edited in `secrets/common.yaml`; Age recipients live in `.sops.yaml`, and `configurations/common/crypto.nix` sets the host Age key.
+- Do not add checks to `flake.nix`. `.github/workflows/flake-check.yml` runs `scripts/check-no-comments.py` and `scripts/check-feature-map.py`.
+- Edit sops secrets in `secrets/common.yaml`. Age recipients are `.sops.yaml`. `configurations/common/crypto.nix` sets the host key.
+- Read `FEATURE_MAP.md` first. Only `.claude/agents/autodoc.md` rewrites it.
+- `hardware/` scans stay separate from software modules. `flake.nix` passes both to `mkHost`.
+- `scripts/check-no-comments.py` rejects comments in code files. `flake.lock` is outside that scan.
 
 ## Wiring
 
@@ -14,10 +14,11 @@
 | --- | --- | --- | --- | --- |
 | `nixosConfigurations.homelab-proxmox` | `configurations/homelab/configuration.nix` | `hardware/homelab-proxmox.nix` | `configurations/common/server.nix` | none |
 | `nixosConfigurations.homelab-proxmox` | | | `configurations/common/server-wireguard.nix` | |
-| `nixosConfigurations.cyclops` | `configurations/cyclops/configuration.nix` | `hardware/cyclops.nix` | `configurations/common/server.nix` | openchamber gufo |
+| `nixosConfigurations.cyclops` | `configurations/cyclops/configuration.nix` | `hardware/cyclops.nix` | `configurations/common/server.nix` | openchamber gufo hermesAgent |
 | `nixosConfigurations.cyclops` | | | `configurations/common/server-wireguard.nix` | |
 | `nixosConfigurations.cyclops` | | | `configurations/common/ai-stack.nix` `configurations/common/tailscale.nix` `configurations/cyclops/comfyui.nix` | |
 | `nixosConfigurations.cyclops` | | | `configurations/cyclops/comfy-cli.nix` `configurations/cyclops/openchamber.nix` `configurations/cyclops/sillytavern.nix` | |
+| `nixosConfigurations.cyclops` | | | `configurations/cyclops/hermes.nix` | |
 | `nixosConfigurations.thinkpad` | `configurations/thinkpad/configuration.nix` | `hardware/thinkpad.nix` | `configurations/common/workstation.nix` `configurations/common/tailscale.nix` | none |
 | `nixosConfigurations.desktop` | `configurations/desktop/configuration.nix` | `hardware/desktop.nix` | `configurations/common/workstation.nix` `configurations/common/tailscale.nix` | none |
 | `homeConfigurations.zircon` | `home/zircon.nix` | none | `home/alias.nix` `home/gtk.nix` `home/latex.nix` `home/opencode.nix` `home/shell.nix` | brave grokBot |
@@ -47,6 +48,7 @@
 | GTK | `home/gtk.nix` | `cursorTheme` |
 | GitHub CLI | `configurations/common/github-cli.nix` | `system.activationScripts.ghConfigDir` |
 | Hardware scan | `hardware/cyclops.nix` `hardware/desktop.nix` `hardware/homelab-proxmox.nix` `hardware/thinkpad.nix` | `boot.initrd.availableKernelModules` |
+| Hermes | `configurations/cyclops/hermes.nix` | `services.hermes-agent` |
 | Homer | `configurations/common/homer.nix` | `services.homer` |
 | Latex | `home/latex.nix` | `latexindent` |
 | Logitech | `configurations/common/logitech.nix` | `programs.openlogi.enable` |
@@ -87,7 +89,11 @@
 | Key | File |
 | --- | --- |
 | `ddns_updater_secrets/password` | `configurations/common/namecheap-ddns-updater.nix` |
+| `discord_secrets/discord_allowed_user_id` | `configurations/cyclops/hermes.nix` |
+| `discord_secrets/discord_bot_token` | `configurations/cyclops/hermes.nix` |
 | `github_secrets/gh_token` | `configurations/common/github-cli.nix` |
+| `hermes/webapp_basic_auth_password` | `configurations/cyclops/hermes.nix` |
+| `hermes/webapp_basic_auth_secret` | `configurations/cyclops/hermes.nix` |
 | `namecheap_secrets/namecheap_api_key` | `configurations/common/proxy.nix` |
 | `namecheap_secrets/namecheap_api_user` | `configurations/common/proxy.nix` |
 | `openchamber/ui_password` | `configurations/cyclops/openchamber.nix` |

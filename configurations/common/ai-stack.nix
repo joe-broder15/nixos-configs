@@ -62,11 +62,13 @@ let
   qwen3TtsRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
   qwen3TtsRev = "0c0e3051f131929182e2c023b9537f8b1c68adfe";
 
-  qwen3TtsFetch = path: sha256: pkgs.fetchurl {
-    url = "https://huggingface.co/${qwen3TtsRepo}/resolve/${qwen3TtsRev}/${path}";
-    inherit sha256;
-    name = lib.last (lib.splitString "/" path);
-  };
+  qwen3TtsFetch =
+    path: sha256:
+    pkgs.fetchurl {
+      url = "https://huggingface.co/${qwen3TtsRepo}/resolve/${qwen3TtsRev}/${path}";
+      inherit sha256;
+      name = lib.last (lib.splitString "/" path);
+    };
 
   qwen3TtsCustomVoice =
     let
@@ -284,6 +286,16 @@ in
 
   config = lib.mkMerge [
     {
+      _module.args.aiStack = {
+        llmPort = llmPort;
+        embeddingPort = embeddingPort;
+        asrPort = asrPort;
+        ttsPort = ttsPort;
+        searxPort = searxPort;
+        llmModel = llmServedName;
+        llmContext = llmContext;
+      };
+
       boot.kernelParams = [
         "ttm.pages_limit=${toString gpuPages}"
         "ttm.page_pool_size=${toString gpuPages}"
@@ -464,18 +476,18 @@ in
 
       networking.firewall.extraCommands = lib.concatStringsSep "\n" (
         lib.flatten (
-          map (
-            port: [
+          map
+            (port: [
               "iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString port} -j nixos-fw-accept"
               "iptables -A nixos-fw -i tailscale0 -p tcp --dport ${toString port} -j nixos-fw-accept"
+            ])
+            [
+              llmPort
+              embeddingPort
+              rerankPort
+              asrPort
+              ttsPort
             ]
-          ) [
-            llmPort
-            embeddingPort
-            rerankPort
-            asrPort
-            ttsPort
-          ]
         )
       );
 
@@ -532,7 +544,7 @@ in
         environmentFile = config.sops.templates."searxng.env".path;
         settings = {
           server = {
-            bind_address = "127.0.0.1";
+            bind_address = "0.0.0.0";
             port = searxPort;
             base_url = "https://${searxHost}/";
             secret_key = "$SEARXNG_SECRET";
@@ -607,6 +619,11 @@ in
               name = "SillyTavern";
               logo = logo "sillytavern";
               url = "https://sillytavern.${baseDomain}";
+            }
+            {
+              name = "Hermes";
+              icon = "fas fa-robot";
+              url = "https://hermes.${baseDomain}";
             }
           ];
         }

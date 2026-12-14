@@ -26,6 +26,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     gufo.url = "github:gufo-org/gufo/v0.40.0";
+    hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.6";
   };
 
   outputs =
@@ -88,6 +89,7 @@
         hardware = ./hardware/cyclops.nix;
         specialArgs.openchamber = inputs.openchamber;
         specialArgs.gufo = inputs.gufo;
+        specialArgs.hermesAgent = inputs.hermes-agent;
       };
 
       nixosConfigurations.thinkpad = mkHost {
