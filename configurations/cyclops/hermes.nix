@@ -130,7 +130,7 @@ let
   mem0Repo = pkgs.fetchgit {
     url = "https://github.com/mem0ai/mem0.git";
     rev = "cae3d8cda89437863e047a311688d7f44cceef60";
-    hash = "sha256-xo2sIkEgV2TGPEaz0edzaO8nAe/tTTI4xAjlY2zUKeY=";
+    hash = "sha256-nQ1/8anLK4NTQ86/wXxVigox6bBEcLWCnLfvKZ63JG0=";
   };
   mem0Plugin = pkgs.runCommand "hermes-plugin-mem0" { } ''
     mkdir -p $out
