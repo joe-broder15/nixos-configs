@@ -501,6 +501,8 @@ in
           DO_NOT_TRACK = "True";
           ANONYMIZED_TELEMETRY = "False";
           WEBUI_URL = "https://openwebui.${baseDomain}";
+          WEBUI_AUTH_COOKIE_SECURE = "True";
+          WEBUI_SESSION_COOKIE_SECURE = "True";
           ENABLE_OLLAMA_API = "False";
           ENABLE_OPENAI_API = "True";
           OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llmPort}/v1";
