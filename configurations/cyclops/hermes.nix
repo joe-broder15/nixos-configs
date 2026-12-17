@@ -353,6 +353,7 @@ in
     ip46tables -I nixos-fw 1 -i ${hermesBridge} -p tcp -m multiport --dports ${
       lib.concatMapStringsSep "," toString hermesHostPorts
     } -j nixos-fw-accept
+    ip46tables -I nixos-fw 1 -i ${hermesBridge} -m conntrack --ctstate ESTABLISHED,RELATED -j nixos-fw-accept
   '';
 
   assertions = [
