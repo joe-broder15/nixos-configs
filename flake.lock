@@ -195,6 +195,23 @@
         "type": "github"
       }
     },
+    "nemochonk-gufo-extension": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797611898,
+        "narHash": "sha256-OTDPJKD2RO51n7p1dpXmlRTTF2mLfJ5BHpX/xh9DdwA=",
+        "owner": "WidowMakes",
+        "repo": "nemochonk-gufo-extension",
+        "rev": "298279cf3fe50e9de2e4894b8cc8ef19467f7e18",
+        "type": "github"
+      },
+      "original": {
+        "owner": "WidowMakes",
+        "ref": "v0.3.0",
+        "repo": "nemochonk-gufo-extension",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1792773339,
@@ -389,6 +406,7 @@
         "gufo": "gufo",
         "hermes-agent": "hermes-agent",
         "home-manager": "home-manager_2",
+        "nemochonk-gufo-extension": "nemochonk-gufo-extension",
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-brave": "nixpkgs-brave",
         "openchamber": "openchamber",

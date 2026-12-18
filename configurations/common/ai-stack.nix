@@ -4,6 +4,7 @@
   pkgs,
   baseDomain,
   gufo,
+  nemochonk,
   longLivedProxy,
   longLivedProxyLocation,
   ...
@@ -13,7 +14,10 @@ let
   cfg = config.services.aiStack;
 
   gufoSystem = pkgs.stdenv.hostPlatform.system;
-  gufoPkg = gufo.packages.${gufoSystem}.release;
+  gufoPkg = gufo.lib.${gufoSystem}.withExtensionModules {
+    gufo = gufo.packages.${gufoSystem}.release;
+    extensions = [ nemochonk ];
+  };
   gufoBin = "${gufoPkg}/bin/gufo";
 
   gufoUser = "gufo";
@@ -59,6 +63,19 @@ let
   llmAbliteratedContext = 262144;
   llmAbliteratedSessions = 1;
 
+  nemoModelId = "nemochonk-nano-95b";
+  nemoServedName = "NemoChonk-Nano-95B-A7B";
+  nemoContext = 524288;
+  nemoSessions = 1;
+  nemoDir = "${gufoModelsDir}/${nemoModelId}";
+  nemoQ8Dir = "${gufoModelsDir}/nemochonk-nano-95b-q8";
+  nemoSrcName = "NemoChonk-Nano-95B-A7B-Preview-MXFP4-MTP.gguf";
+  nemoQ8Name = "NemoChonk-Nano-95B-A7B-Preview-MXFP4-Q8_0-MTP.gguf";
+  nemoMmprojName = "mmproj-NemoChonk-Nano-95B-A7B-Preview-BF16.gguf";
+  nemoSrcSha = "a033d2ac3eb7b4a82fd0a6ebc9f93af69e94db5f82da407a18b051b92af5b97b";
+  nemoQ8Sha = "82a31db2fbbd435ba9dcf74ba75975c3dc2a5f202cbb6d9f6b7941defba185b3";
+  nemoMmprojSha = "ebee84979a8702cc1ae89ec99b68bd1e21ae43a39217625f34205e643f7a2872";
+
   qwen3TtsRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
   qwen3TtsRev = "0c0e3051f131929182e2c023b9537f8b1c68adfe";
 
@@ -92,6 +109,38 @@ let
         lib.mapAttrsToList (path: sha: "ln -s ${qwen3TtsFetch path sha} \"$out/${path}\"") files
       )}
     '';
+
+  nemochonkQuantize = pkgs.stdenv.mkDerivation {
+    pname = "nemochonk-quantize-q8_0";
+    version = "0.3.0";
+    src = nemochonk;
+    nativeBuildInputs = [
+      pkgs.cmake
+      pkgs.ninja
+    ];
+    preConfigure = ''
+      cd tools
+    '';
+    cmakeBuildFlags = [
+      "--target"
+      "nemochonk-quantize-q8_0"
+    ];
+    installPhase = ''
+      runHook preInstall
+      mkdir -p "$out/bin"
+      if [[ -x nemochonk-quantize-q8_0 ]]; then
+        bin=nemochonk-quantize-q8_0
+      elif [[ -x "$cmakeBuildDir/nemochonk-quantize-q8_0" ]]; then
+        bin="$cmakeBuildDir/nemochonk-quantize-q8_0"
+      else
+        echo "nemochonk-quantize-q8_0 was not produced" >&2
+        find . -name nemochonk-quantize-q8_0 -type f >&2 || true
+        exit 1
+      fi
+      install -m755 "$bin" "$out/bin/nemochonk-quantize-q8_0"
+      runHook postInstall
+    '';
+  };
 
   gpuPages = 105 * 1024 * 1024 * 1024 / 4096;
 
@@ -196,32 +245,78 @@ let
       "$official/mmproj-BF16.gguf"
   '';
 
+  nemochonkPrepare = pkgs.writeShellScript "gufo-nemochonk-prepare" ''
+    set -euo pipefail
+    PATH=${pkgs.coreutils}/bin:$PATH
+
+    verify() {
+      local sha="$1" file="$2"
+      echo "$sha  $file" | sha256sum -c --status
+    }
+
+    ${gufoBin} model install ${nemoModelId}
+
+    src="${nemoDir}/${nemoSrcName}"
+    mmproj="${nemoDir}/${nemoMmprojName}"
+    final="${nemoQ8Dir}/${nemoQ8Name}"
+    partial="$final.partial"
+
+    if ! verify "${nemoSrcSha}" "$src"; then
+      echo "sha256 mismatch: ${nemoSrcName}" >&2
+      exit 1
+    fi
+    if ! verify "${nemoMmprojSha}" "$mmproj"; then
+      echo "sha256 mismatch: ${nemoMmprojName}" >&2
+      exit 1
+    fi
+    if [[ -f "$final" ]] && verify "${nemoQ8Sha}" "$final"; then
+      rm -f "$partial"
+      exit 0
+    fi
+    rm -f "$final" "$partial"
+    mkdir -p "${nemoQ8Dir}"
+    ${nemochonkQuantize}/bin/nemochonk-quantize-q8_0 "$src" "$partial" --threads 32
+    if ! verify "${nemoQ8Sha}" "$partial"; then
+      rm -f "$partial"
+      echo "sha256 mismatch: ${nemoQ8Name}" >&2
+      exit 1
+    fi
+    mv -f "$partial" "$final"
+  '';
+
   gufoSwapCmd =
     {
       model,
       servedName,
       sessions,
       context,
+      mmproj ? null,
     }:
-    lib.concatStringsSep " " [
-      gufoBin
-      "serve"
-      "--host"
-      "127.0.0.1"
-      "--port"
-      "\${PORT}"
-      "llm"
-      "--model"
-      model
-      "--served-model-name"
-      servedName
-      "--speculative"
-      "mtp"
-      "--sessions"
-      (toString sessions)
-      "--context"
-      (toString context)
-    ];
+    lib.concatStringsSep " " (
+      [
+        gufoBin
+        "serve"
+        "--host"
+        "127.0.0.1"
+        "--port"
+        "\${PORT}"
+        "llm"
+        "--model"
+        model
+        "--served-model-name"
+        servedName
+        "--speculative"
+        "mtp"
+        "--sessions"
+        (toString sessions)
+        "--context"
+        (toString context)
+      ]
+      ++ lib.optionals (mmproj != null) [
+        "--mmproj"
+        mmproj
+      ]
+    );
   gufoService =
     {
       port,
@@ -323,6 +418,7 @@ in
         "d ${gufoModelsDir} 0750 ${gufoUser} ${gufoGroup} -"
         "d ${abliteratedDir} 0750 ${gufoUser} ${gufoGroup} -"
         "d ${abliteratedQuantDir} 0750 ${gufoUser} ${gufoGroup} -"
+        "d ${nemoQ8Dir} 0750 ${gufoUser} ${gufoGroup} -"
       ];
 
       systemd.services.gufo-models = {
@@ -380,6 +476,26 @@ in
         };
       };
 
+      systemd.services.gufo-nemochonk-models = {
+        description = "Install NemoChonk weights and derive the Q8_0 GGUF";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        wantedBy = [ "multi-user.target" ];
+        before = [ "llama-swap.service" ];
+        environment = {
+          HOME = gufoStateDir;
+          GUFO_MODELS_DIR = gufoModelsDir;
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = gufoUser;
+          Group = gufoGroup;
+          TimeoutStartSec = "infinity";
+          ExecStart = lib.escapeShellArgs [ nemochonkPrepare ];
+        };
+      };
+
       services.llama-swap = {
         enable = true;
         listenAddress = "0.0.0.0";
@@ -406,6 +522,16 @@ in
               };
               checkEndpoint = "/ready";
             };
+            ${nemoServedName} = {
+              cmd = gufoSwapCmd {
+                model = "${nemoQ8Dir}/${nemoQ8Name}";
+                servedName = nemoServedName;
+                sessions = nemoSessions;
+                context = nemoContext;
+                mmproj = "${nemoDir}/${nemoMmprojName}";
+              };
+              checkEndpoint = "/ready";
+            };
           };
         };
       };
@@ -415,11 +541,13 @@ in
           "network-online.target"
           "gufo-models.service"
           "gufo-abliterated-models.service"
+          "gufo-nemochonk-models.service"
         ];
         wants = [
           "network-online.target"
           "gufo-models.service"
           "gufo-abliterated-models.service"
+          "gufo-nemochonk-models.service"
         ];
         environment = {
           HOME = gufoStateDir;
@@ -645,6 +773,9 @@ in
         EnvironmentFile = [ config.sops.templates."huggingface.env".path ];
       };
       systemd.services.gufo-abliterated-models = {
+        EnvironmentFile = [ config.sops.templates."huggingface.env".path ];
+      };
+      systemd.services.gufo-nemochonk-models = {
         EnvironmentFile = [ config.sops.templates."huggingface.env".path ];
       };
     })

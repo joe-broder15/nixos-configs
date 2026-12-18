@@ -18,7 +18,7 @@
 | `nixosConfigurations.cyclops` | | | `configurations/common/server-wireguard.nix` | |
 | `nixosConfigurations.cyclops` | | | `configurations/common/ai-stack.nix` `configurations/common/tailscale.nix` `configurations/cyclops/comfyui.nix` | |
 | `nixosConfigurations.cyclops` | | | `configurations/cyclops/comfy-cli.nix` `configurations/cyclops/openchamber.nix` `configurations/cyclops/sillytavern.nix` | |
-| `nixosConfigurations.cyclops` | | | `configurations/cyclops/hermes.nix` | |
+| `nixosConfigurations.cyclops` | | | `configurations/cyclops/hermes.nix` | nemochonk |
 | `nixosConfigurations.thinkpad` | `configurations/thinkpad/configuration.nix` | `hardware/thinkpad.nix` | `configurations/common/workstation.nix` `configurations/common/tailscale.nix` | none |
 | `nixosConfigurations.desktop` | `configurations/desktop/configuration.nix` | `hardware/desktop.nix` | `configurations/common/workstation.nix` `configurations/common/tailscale.nix` | none |
 | `homeConfigurations.zircon` | `home/zircon.nix` | none | `home/alias.nix` `home/gtk.nix` `home/latex.nix` `home/opencode.nix` `home/shell.nix` | brave grokBot |
