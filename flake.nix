@@ -25,7 +25,7 @@
       url = "github:openchamber/openchamber/v2.8.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    gufo.url = "github:gufo-org/gufo/v0.40.0";
+    gufo.url = "github:gufo-org/gufo/v0.43.0";
     hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.6";
   };
 
