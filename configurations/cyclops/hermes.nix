@@ -85,8 +85,11 @@ let
     ln -sfn ${pkgs.chromium}/bin/chromium "$home/.local/bin/chromium"
     ln -sfn ${pkgs.opencode}/bin/opencode "$home/.local/bin/opencode"
     ln -sfn ${pkgs.gh}/bin/gh "$home/.local/bin/gh"
+    ln -sfn ${pkgs.rtk}/bin/rtk "$home/.local/bin/rtk"
+    ln -sfn ${pkgs.agent-browser}/bin/agent-browser "$home/.local/bin/agent-browser"
+    ln -sfn ${pkgs.defuddle}/bin/defuddle "$home/.local/bin/defuddle"
     install -o hermes -g hermes -m 0644 ${opencodeConfig} "$home/.config/opencode/opencode.json"
-    path_line='export PATH="$HOME/.local/bin:${pkgs.chromium}/bin:${pkgs.opencode}/bin:${pkgs.gh}/bin:$PATH"'
+    path_line='export PATH="$HOME/.local/bin:${pkgs.chromium}/bin:${pkgs.opencode}/bin:${pkgs.gh}/bin:${pkgs.rtk}/bin:${pkgs.agent-browser}/bin:${pkgs.defuddle}/bin:$PATH"'
     for rc in "$home/.profile" "$home/.bashrc"; do
       if [ ! -f "$rc" ]; then
         printf '%s\n' "$path_line" > "$rc"
@@ -203,6 +206,75 @@ let
     mkdir -p $out
     cp -r ${mem0Repo}/integrations/hermes-plugin-mem0/. $out/
   '';
+
+  lcmPlugin = pkgs.fetchFromGitHub {
+    owner = "stephenschoettler";
+    repo = "hermes-lcm";
+    rev = "v0.20.0";
+    hash = "sha256-yJ1Nn+su7YbKd+cgVOizXChzLbKHqTprSprF1p9/HYk=";
+    name = "hermes-lcm";
+  };
+
+  rtkRepo = pkgs.fetchFromGitHub {
+    owner = "rtk-ai";
+    repo = "rtk";
+    rev = "v1.3.0";
+    hash = "sha256-xLHs8+kw9hSGbenKBryCSpkLsYB5LseqBpLV/XCyAd0=";
+  };
+
+  rtkPlugin = pkgs.runCommand "rtk-rewrite" { } ''
+    mkdir -p $out
+    cp -r ${rtkRepo}/hooks/hermes/rtk-rewrite/. $out/
+  '';
+
+  obsidianSkillsRepo = pkgs.fetchFromGitHub {
+    owner = "obsidianmd";
+    repo = "obsidian-skills";
+    rev = "1.2.4";
+    hash = "sha256-kmBKp71gkWVnb4XwHWgeQuV02WTh1w4PX47D2JW94WE=";
+  };
+
+  obsidianSkillRoot = "${obsidianSkillsRepo}/plugins/obsidian/skills";
+
+  collectSkillFiles =
+    dir: prefix:
+    lib.concatLists (
+      lib.mapAttrsToList (
+        name: type:
+        let
+          path = "${dir}/${name}";
+          rel = if prefix == "" then name else "${prefix}/${name}";
+        in
+        if type == "directory" then
+          collectSkillFiles path rel
+        else if type == "regular" then
+          [ rel ]
+        else
+          [ ]
+      ) (builtins.readDir dir)
+    );
+
+  obsidianHermesHomeFiles = lib.listToAttrs (
+    map (rel: {
+      name = "skills/${rel}";
+      value = "${obsidianSkillRoot}/${rel}";
+    }) (collectSkillFiles obsidianSkillRoot "")
+  );
+
+  hermesContainerPath = lib.concatStringsSep ":" [
+    "${pkgs.rtk}/bin"
+    "${pkgs.agent-browser}/bin"
+    "${pkgs.defuddle}/bin"
+    "${pkgs.chromium}/bin"
+    "${pkgs.opencode}/bin"
+    "${pkgs.gh}/bin"
+    "/usr/local/sbin"
+    "/usr/local/bin"
+    "/usr/sbin"
+    "/usr/bin"
+    "/sbin"
+    "/bin"
+  ];
 
   pythonPkgs = config.services.hermes-agent.package.python.pkgs;
 
@@ -347,6 +419,8 @@ in
       "--label"
       "hermes.network=${hermesNetwork}"
       "--shm-size=1g"
+      "--env"
+      "PATH=${hermesContainerPath}"
     ];
     addToSystemPackages = true;
 
@@ -354,6 +428,9 @@ in
       pkgs.chromium
       pkgs.opencode
       pkgs.gh
+      pkgs.rtk
+      pkgs.agent-browser
+      pkgs.defuddle
     ];
 
     workingDirectory = "/var/lib/hermes/workspace";
@@ -415,10 +492,19 @@ in
       };
 
       memory.provider = "mem0";
-      plugins.enabled = [ "mem0" ];
+      context.engine = "lcm";
+      plugins.enabled = [
+        "mem0"
+        "hermes-lcm"
+        "rtk-rewrite"
+      ];
     };
 
-    extraPlugins = [ mem0Plugin ];
+    extraPlugins = [
+      mem0Plugin
+      lcmPlugin
+      rtkPlugin
+    ];
     extraPythonPackages = [
       mem0ai
       (stripDeps pythonPkgs.grpcio)
@@ -426,16 +512,23 @@ in
       (stripDeps pythonPkgs.portalocker)
       pythonPkgs.greenlet
       pythonPkgs.backoff
+      pythonPkgs.tiktoken
+      pythonPkgs.regex
     ];
-    hermesHomeFiles."SOUL.md" = ''
-      You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler ("Great question," "I'd be happy to"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.
-    '';
-    hermesHomeFiles."mem0.json" = mem0Config;
+    hermesHomeFiles = {
+      "SOUL.md" = ''
+        You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler ("Great question," "I'd be happy to"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.
+      '';
+      "mem0.json" = mem0Config;
+    } // obsidianHermesHomeFiles;
     documents."AGENTS.md" = ''
-      Chromium, OpenCode, and GitHub CLI are installed in this environment.
+      Chromium, OpenCode, GitHub CLI, RTK, agent-browser, and defuddle are installed in this environment.
       Browser tools launch Chromium from browser.executable_path.
+      agent-browser uses AGENT_BROWSER_EXECUTABLE_PATH for that same Chromium. Run agent-browser skills get core before the first agent-browser command.
       Load the github skill before GitHub work and use gh; GH_TOKEN is in HERMES_HOME/.env and gh is logged in under the container home.
       Load the opencode skill before coding delegation. opencode uses the gufo provider at ${llmBaseUrl} with model gufo/${llmModel} and reasoning effort xhigh.
+      The hermes-lcm plugin is the context engine lcm. The rtk-rewrite plugin rewrites terminal commands through rtk when rtk is on PATH.
+      Official Obsidian skills from obsidianmd/obsidian-skills 1.2.4 live under HERMES_HOME/skills. Load the matching skill before Obsidian Markdown, Bases, JSON Canvas, Obsidian CLI, Obsidian Headless, Defuddle, or Knap work. defuddle parse <url> --md extracts clean Markdown from a web page.
     '';
   };
 
