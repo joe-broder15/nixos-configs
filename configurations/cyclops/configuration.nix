@@ -19,6 +19,17 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
+  powerManagement.cpuFreqGovernor = "performance";
+
+  boot.kernel.sysfs.devices.system.cpu.cpufreq."policy*" = {
+    scaling_governor = "performance";
+    energy_performance_preference = "performance";
+  };
+
+  services.udev.extraRules = ''
+    ACTION=="bind", SUBSYSTEM=="pci", DRIVER=="amdgpu", TEST=="power_dpm_force_performance_level", ATTR{power_dpm_force_performance_level}="high"
+  '';
+
   programs.zsh = {
     enable = true;
     enableGlobalCompInit = false;
