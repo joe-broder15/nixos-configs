@@ -21,8 +21,8 @@
 | `nixosConfigurations.cyclops` | | | `configurations/cyclops/hermes.nix` `home/shell.nix` | |
 | `nixosConfigurations.thinkpad` | `configurations/thinkpad/configuration.nix` | `hardware/thinkpad.nix` | `configurations/common/workstation.nix` `configurations/common/tailscale.nix` | none |
 | `nixosConfigurations.desktop` | `configurations/desktop/configuration.nix` | `hardware/desktop.nix` | `configurations/common/workstation.nix` `configurations/common/tailscale.nix` | none |
-| `homeConfigurations.zircon` | `home/zircon.nix` | none | `home/alias.nix` `home/gtk.nix` `home/latex.nix` `home/opencode.nix` `home/shell.nix` | brave grokBot |
-| `homeConfigurations.zircon` | | | `home/terminator.nix` `home/tmux.nix` `home/vscode.nix` `home/zellij.nix` | |
+| `homeConfigurations.zircon` | `home/zircon.nix` | none | `home/alias.nix` `home/gtk.nix` `home/hermes.nix` `home/latex.nix` `home/opencode.nix` | brave grokBot hermesAgent |
+| `homeConfigurations.zircon` | | | `home/shell.nix` `home/terminator.nix` `home/tmux.nix` `home/vscode.nix` `home/zellij.nix` | |
 
 - `configurations/common/server.nix` imports `configurations/common/base.nix` `configurations/common/crypto.nix` `configurations/common/domain.nix`
 - `configurations/common/server.nix` imports `configurations/common/homer.nix` `configurations/common/namecheap-ddns-updater.nix` `configurations/common/ports.nix`
@@ -30,7 +30,8 @@
 - `configurations/common/workstation.nix` imports `configurations/common/base.nix` `configurations/common/crypto.nix` `configurations/common/domain.nix`
 - `configurations/common/workstation.nix` imports `configurations/common/github-cli.nix` `configurations/common/hosts.nix` `configurations/common/logitech.nix`
 - `configurations/common/workstation.nix` imports `configurations/common/ports.nix` `configurations/common/resilio.nix` `configurations/common/synology.nix` `configurations/common/wireguard.nix`
-- `home/zircon.nix` imports `home/alias.nix` `home/gtk.nix` `home/latex.nix` `home/opencode.nix` `home/shell.nix` `home/terminator.nix` `home/tmux.nix` `home/vscode.nix` `home/zellij.nix`
+- `home/zircon.nix` imports `home/alias.nix` `home/gtk.nix` `home/hermes.nix` `home/latex.nix` `home/opencode.nix`
+- `home/zircon.nix` imports `home/shell.nix` `home/terminator.nix` `home/tmux.nix` `home/vscode.nix` `home/zellij.nix`
 
 ## Feature index
 
@@ -48,7 +49,7 @@
 | GTK | `home/gtk.nix` | `cursorTheme` |
 | GitHub CLI | `configurations/common/github-cli.nix` | `system.activationScripts.ghConfigDir` |
 | Hardware scan | `hardware/cyclops.nix` `hardware/desktop.nix` `hardware/homelab-proxmox.nix` `hardware/thinkpad.nix` | `boot.initrd.availableKernelModules` |
-| Hermes | `configurations/cyclops/hermes.nix` | `services.hermes-agent` |
+| Hermes | `configurations/cyclops/hermes.nix` `home/hermes.nix` | `services.hermes-agent` |
 | Homer | `configurations/common/homer.nix` | `services.homer` |
 | Latex | `home/latex.nix` | `latexindent` |
 | Logitech | `configurations/common/logitech.nix` | `programs.openlogi.enable` |

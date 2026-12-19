@@ -17,6 +17,7 @@
     ./zellij.nix
     ./tmux.nix
     ./opencode.nix
+    ./hermes.nix
   ];
 
   home.username = "zircon";

@@ -47,6 +47,7 @@
       homeExtraSpecialArgs = {
         inherit brave;
         grokBot = grok-bot.packages.${system}.default;
+        hermesAgent = inputs.hermes-agent;
       };
       pkgs = import nixpkgs {
         inherit system;

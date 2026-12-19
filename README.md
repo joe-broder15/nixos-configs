@@ -26,7 +26,7 @@ sudo nixos-rebuild switch --flake /path/to/nixos-configs#desktop
 
 ## Home Manager
 
-`home/zircon.nix` is `homeConfigurations.zircon`. ThinkPad and desktop activate it on `nixos-rebuild`. Elsewhere:
+`home/zircon.nix` is `homeConfigurations.zircon`. ThinkPad and desktop activate it on `nixos-rebuild`. `home/hermes.nix` installs the Hermes Agent `hermes` CLI from the same `hermes-agent` flake input cyclops uses (`github:NousResearch/hermes-agent/v0.23.6`), package `default` for `x86_64-linux`, and points it at cyclops: custom provider `http://cyclops.local:8080/v1`, model `Qwen4-35B-A3B`, `agent.reasoning_effort` `xhigh`, gufo ASR at `http://cyclops.local:8092/v1`, and gufo TTS at `http://cyclops.local:8093/v1`. Those gufo ports are the ones cyclops already accepts from `192.168.1.0/24` and `tailscale0`. SearXNG stays off that list: it binds `0.0.0.0:8888`, but 8888 is not accepted from the LAN or the tailnet. Embedding `:8090` is reachable, and cyclops Hermes uses it only through Mem0, which this CLI profile does not install. The Home Manager module writes `~/.hermes/config.yaml` by deep-merge on activation and leaves sessions, memory, logs, and the rest of `~/.hermes` writable. Elsewhere:
 
 ```sh
 home-manager switch --flake /path/to/nixos-configs#zircon
