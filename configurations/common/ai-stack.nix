@@ -291,6 +291,7 @@ let
       sessions,
       context,
       mmproj ? null,
+      kvType ? null,
     }:
     lib.concatStringsSep " " (
       [
@@ -315,6 +316,10 @@ let
       ++ lib.optionals (mmproj != null) [
         "--mmproj"
         mmproj
+      ]
+      ++ lib.optionals (kvType != null) [
+        "--kv-type"
+        kvType
       ]
     );
   gufoService =
@@ -529,6 +534,7 @@ in
                 sessions = nemoSessions;
                 context = nemoContext;
                 mmproj = "${nemoDir}/${nemoMmprojName}";
+                kvType = "q8_0";
               };
               checkEndpoint = "/ready";
             };
