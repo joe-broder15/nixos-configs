@@ -126,7 +126,7 @@ in
         "render"
         "video"
       ];
-      MemoryMax = "32G";
+      MemoryMax = "24G";
       MemorySwapMax = "0";
       OOMScoreAdjust = 500;
       LimitMEMLOCK = "infinity";
