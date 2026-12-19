@@ -15,11 +15,6 @@ let
   modelId = aiStack.llmModel;
   abliteratedModelId = "qwen4-35b-a3b-abliterated-q4";
   abliteratedContext = 262144;
-  nemoModelId = "NemoChonk-Nano-95B-A7B";
-  nemoContext = 524288;
-  nemoReasoning = effort: {
-    chat_template_kwargs.reasoning_effort = effort;
-  };
   system = pkgs.stdenv.hostPlatform.system;
 
   opencodeConfig = pkgs.writeText "openchamber-opencode.json" (
@@ -37,25 +32,6 @@ let
         models.${abliteratedModelId} = {
           name = abliteratedModelId;
           limit.context = abliteratedContext;
-        };
-        models.${nemoModelId} = {
-          name = nemoModelId;
-          limit = {
-            context = nemoContext;
-            output = 262144;
-          };
-          settings = nemoReasoning "high";
-          variants =
-            map
-              (effort: {
-                id = effort;
-                settings = nemoReasoning effort;
-              })
-              [
-                "high"
-                "low"
-                "max"
-              ];
         };
       };
       plugins = [ "@openchamber/opencode-search-providers" ];
