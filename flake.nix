@@ -25,7 +25,11 @@
       url = "github:openchamber/openchamber/v2.8.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    gufo.url = "github:gufo-org/gufo/v0.40.0";
+    gufo.url = "github:gufo-org/gufo/v0.43.0";
+    nemochonk-gufo-extension = {
+      url = "github:WidowMakes/nemochonk-gufo-extension/v0.3.0";
+      flake = false;
+    };
     hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.6";
   };
 
@@ -97,6 +101,7 @@
         specialArgs.openchamber = inputs.openchamber;
         specialArgs.gufo = inputs.gufo;
         specialArgs.hermesAgent = inputs.hermes-agent;
+        specialArgs.nemochonk = inputs.nemochonk-gufo-extension;
       };
 
       nixosConfigurations.thinkpad = mkHost {
