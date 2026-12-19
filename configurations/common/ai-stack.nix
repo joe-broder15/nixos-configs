@@ -30,10 +30,20 @@ let
   searxPort = 8888;
   searxHost = "searxng.${baseDomain}";
 
-  llmModel = "qwen4-35b-a3b-q4";
-  embeddingModel = "embeddinggemma-2";
-  rerankModel = "qwen3-reranker-0.6b";
-  asrModel = "qwen3-asr";
+  gufoKeepModelIds = [
+    "qwen4-35b-a3b-q4"
+    "embeddinggemma-2"
+    "qwen3-reranker-0.6b"
+    "qwen3-asr"
+  ];
+  gufoKeepCustomDirs = [
+    "qwen4-35b-a3b-abliterated"
+  ];
+
+  llmModel = builtins.elemAt gufoKeepModelIds 0;
+  embeddingModel = builtins.elemAt gufoKeepModelIds 1;
+  rerankModel = builtins.elemAt gufoKeepModelIds 2;
+  asrModel = builtins.elemAt gufoKeepModelIds 3;
 
   llmServedName = "Qwen4-35B-A3B";
   embeddingServedName = "embeddinggemma-2";
@@ -45,7 +55,8 @@ let
 
   abliteratedRepo = "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF";
   abliteratedRev = "adc42b50ad912f36717a5c8836bd1922a18caac7";
-  abliteratedDir = "${gufoModelsDir}/qwen4-35b-a3b-abliterated";
+  abliteratedDirName = builtins.head gufoKeepCustomDirs;
+  abliteratedDir = "${gufoModelsDir}/${abliteratedDirName}";
   abliteratedQuantDir = "${abliteratedDir}/UD-Q4_K_XL";
   abliteratedShard1 = "Qwen4-35B-A3B-abliterated-UD-Q4_K_XL-00001-of-00002.gguf";
   abliteratedShard2 = "Qwen4-35B-A3B-abliterated-UD-Q4_K_XL-00002-of-00002.gguf";
@@ -196,6 +207,181 @@ let
       "$official/mmproj-BF16.gguf"
   '';
 
+  bashArgs = values: lib.concatMapStringsSep " " lib.escapeShellArg values;
+
+  gufoModelsPrune = pkgs.writeShellScript "gufo-models-prune" ''
+    set -u
+    PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.jq pkgs.findutils ]}:$PATH
+    models_dir="''${GUFO_MODELS_DIR:-${gufoModelsDir}}"
+    gufo_bin="''${GUFO_BIN:-${gufoBin}}"
+    keep_models=(${bashArgs gufoKeepModelIds})
+    keep_custom=(${bashArgs gufoKeepCustomDirs})
+    reserved=(blobs downloads installed.json)
+
+    listed() {
+      local needle="$1"
+      shift
+      local item
+      for item in "$@"; do
+        if [[ "$item" == "$needle" ]]; then
+          return 0
+        fi
+      done
+      return 1
+    }
+
+    keep_entry() {
+      local name="$1"
+      if listed "$name" "''${reserved[@]}"; then
+        return 0
+      fi
+      if [[ ''${#keep_models[@]} -gt 0 ]] && listed "$name" "''${keep_models[@]}"; then
+        return 0
+      fi
+      if [[ ''${#keep_custom[@]} -gt 0 ]] && listed "$name" "''${keep_custom[@]}"; then
+        return 0
+      fi
+      if [[ "$name" == .* ]]; then
+        return 0
+      fi
+      return 1
+    }
+
+    drop_installed_id() {
+      local id="$1"
+      local json="$models_dir/installed.json"
+      local tmp="$json.tmp"
+      if [[ ! -f "$json" ]]; then
+        return 0
+      fi
+      if jq --arg id "$id" '.models = [(.models // [])[] | select(.id != $id)]' "$json" >"$tmp"; then
+        mv -f "$tmp" "$json"
+      else
+        rm -f "$tmp"
+      fi
+    }
+
+    installed_ids() {
+      local json="$models_dir/installed.json"
+      if [[ -f "$json" ]]; then
+        jq -r '.models[]?.id // empty' "$json" 2>/dev/null || true
+        return 0
+      fi
+      if command -v "$gufo_bin" >/dev/null 2>&1 || [[ -x "$gufo_bin" ]]; then
+        "$gufo_bin" model list --json 2>/dev/null | jq -r '.models[]? | select(.installed == true or .status == "installed" or .status == "update available" or .status == "installed, no loaded extension offers it") | .id' 2>/dev/null || true
+      fi
+    }
+
+    remove_unlisted_id() {
+      local id="$1"
+      if [[ -z "$id" ]]; then
+        return 0
+      fi
+      if listed "$id" "''${reserved[@]}"; then
+        return 0
+      fi
+      if [[ ''${#keep_models[@]} -gt 0 ]] && listed "$id" "''${keep_models[@]}"; then
+        return 0
+      fi
+      if ! "$gufo_bin" model remove "$id"; then
+        rm -rf -- "$models_dir/$id"
+        drop_installed_id "$id"
+      elif [[ -f "$models_dir/installed.json" ]] && jq -e --arg id "$id" '(.models // [])[] | select(.id == $id)' "$models_dir/installed.json" >/dev/null 2>&1; then
+        rm -rf -- "$models_dir/$id"
+        drop_installed_id "$id"
+      fi
+    }
+
+    gc_blobs() {
+      local json="$models_dir/installed.json"
+      local blobs="$models_dir/blobs"
+      local blob name
+      declare -A referenced=()
+      [[ -d "$blobs" ]] || return 0
+      if [[ -f "$json" ]]; then
+        while IFS= read -r sha; do
+          if [[ -n "$sha" ]]; then
+            referenced["$sha"]=1
+          fi
+        done < <(jq -r '.models[]?.components[]?.files[]?.sha256 // empty' "$json" 2>/dev/null || true)
+      fi
+      shopt -s nullglob
+      for blob in "$blobs"/*; do
+        name="''${blob##*/}"
+        if [[ -z "''${referenced[$name]:-}" ]]; then
+          rm -rf -- "$blob"
+        fi
+      done
+      shopt -u nullglob
+    }
+
+    run_clean() {
+      local -a args=(model clean --delete)
+      local id
+      if [[ ''${#keep_models[@]} -gt 0 ]]; then
+        for id in "''${keep_models[@]}"; do
+          args+=(--keep "$id")
+        done
+      fi
+      "$gufo_bin" "''${args[@]}"
+    }
+
+    if [[ ! -d "$models_dir" ]]; then
+      mkdir -p "$models_dir" 2>/dev/null || exit 0
+    fi
+
+    mapfile -t ids < <(installed_ids)
+    if [[ ''${#ids[@]} -gt 0 ]]; then
+      for id in "''${ids[@]}"; do
+        remove_unlisted_id "$id"
+      done
+    fi
+
+    shopt -s nullglob
+    for path in "$models_dir"/* "$models_dir"/.[!.]* "$models_dir"/..?*; do
+      if [[ ! -e "$path" && ! -L "$path" ]]; then
+        continue
+      fi
+      name="''${path##*/}"
+      if keep_entry "$name"; then
+        continue
+      fi
+      rm -rf -- "$path"
+    done
+    shopt -u nullglob
+
+    if [[ -f "$models_dir/installed.json" ]]; then
+      mapfile -t ids < <(installed_ids)
+      if [[ ''${#ids[@]} -gt 0 ]]; then
+        for id in "''${ids[@]}"; do
+          if [[ -n "$id" ]] && ! listed "$id" "''${reserved[@]}" && { [[ ''${#keep_models[@]} -eq 0 ]] || ! listed "$id" "''${keep_models[@]}"; }; then
+            rm -rf -- "$models_dir/$id"
+            drop_installed_id "$id"
+          fi
+        done
+      fi
+    fi
+
+    if ! run_clean; then
+      if [[ -f "$models_dir/installed.json" ]]; then
+        mapfile -t ids < <(installed_ids)
+        if [[ ''${#ids[@]} -gt 0 ]]; then
+          for id in "''${ids[@]}"; do
+            if [[ -n "$id" ]] && ! listed "$id" "''${reserved[@]}" && { [[ ''${#keep_models[@]} -eq 0 ]] || ! listed "$id" "''${keep_models[@]}"; }; then
+              rm -rf -- "$models_dir/$id"
+              drop_installed_id "$id"
+            fi
+          done
+        fi
+      fi
+      if ! "$gufo_bin" model clean --delete; then
+        gc_blobs
+      fi
+    fi
+
+    exit 0
+  '';
+
   gufoSwapCmd =
     {
       model,
@@ -230,8 +416,14 @@ let
       servedModelName,
       host ? "127.0.0.1",
       extraArgs ? [ ],
-      after ? [ "gufo-models.service" ],
-      wants ? [ "gufo-models.service" ],
+      after ? [
+        "gufo-models.service"
+        "gufo-models-prune.service"
+      ],
+      wants ? [
+        "gufo-models.service"
+        "gufo-models-prune.service"
+      ],
     }:
     {
       description = "gufo ${modality} server (${servedModelName})";
@@ -331,6 +523,7 @@ in
         wants = [ "network-online.target" ];
         wantedBy = [ "multi-user.target" ];
         before = [
+          "gufo-models-prune.service"
           "llama-swap.service"
           "gufo-embedding.service"
           "gufo-rerank.service"
@@ -351,10 +544,7 @@ in
         script = ''
           set -eu
           mkdir -p "$GUFO_MODELS_DIR"
-          ${gufoBin} model install ${llmModel}
-          ${gufoBin} model install ${embeddingModel}
-          ${gufoBin} model install ${rerankModel}
-          ${gufoBin} model install ${asrModel}
+          ${lib.concatMapStringsSep "\n" (id: "${gufoBin} model install ${lib.escapeShellArg id}") gufoKeepModelIds}
         '';
       };
 
@@ -369,7 +559,10 @@ in
           "gufo-models.service"
         ];
         wantedBy = [ "multi-user.target" ];
-        before = [ "llama-swap.service" ];
+        before = [
+          "gufo-models-prune.service"
+          "llama-swap.service"
+        ];
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
@@ -377,6 +570,40 @@ in
           Group = gufoGroup;
           TimeoutStartSec = "infinity";
           ExecStart = lib.escapeShellArgs [ abliteratedFetch ];
+        };
+      };
+
+      systemd.services.gufo-models-prune = {
+        description = "Prune unused gufo model weights";
+        after = [
+          "gufo-models.service"
+          "gufo-abliterated-models.service"
+        ];
+        wants = [ "gufo-models.service" ];
+        wantedBy = [ "multi-user.target" ];
+        before = [
+          "llama-swap.service"
+          "gufo-embedding.service"
+          "gufo-rerank.service"
+          "gufo-asr.service"
+          "gufo-tts.service"
+        ];
+        restartTriggers = [
+          (builtins.toJSON gufoKeepModelIds)
+          (builtins.toJSON gufoKeepCustomDirs)
+        ];
+        environment = {
+          HOME = gufoStateDir;
+          GUFO_MODELS_DIR = gufoModelsDir;
+          GUFO_BIN = gufoBin;
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = gufoUser;
+          Group = gufoGroup;
+          TimeoutStartSec = "infinity";
+          ExecStart = lib.escapeShellArgs [ gufoModelsPrune ];
         };
       };
 
@@ -415,11 +642,13 @@ in
           "network-online.target"
           "gufo-models.service"
           "gufo-abliterated-models.service"
+          "gufo-models-prune.service"
         ];
         wants = [
           "network-online.target"
           "gufo-models.service"
           "gufo-abliterated-models.service"
+          "gufo-models-prune.service"
         ];
         environment = {
           HOME = gufoStateDir;
