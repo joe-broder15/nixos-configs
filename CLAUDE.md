@@ -14,11 +14,11 @@ The check follows the language lexer. It rejects Nix `#` line comments and `/* .
 
 - `configurations/` — software/service configs, grouped by host.
 - `hardware/` — generated per-machine hardware scans, one file per machine, separate from the software configs.
-- `home/` — zircon Home Manager profile as 10 module files (`home/zircon.nix` plus the nine modules it imports), not one file per user.
+- `home/` — zircon Home Manager profile as 11 module files (`home/zircon.nix` plus the ten modules it imports), not one file per user.
 - `flake.nix` — pairs each host's software module with that host's file under `hardware/` into a `nixosConfiguration`, and exposes Home Manager configs as `homeConfigurations`.
 - `scripts/` — deployment helpers, `scripts/check-no-comments.py`, and `scripts/check-feature-map.py`.
 
-Hermes Agent is the cyclops-only flake exception: `hermes-agent` at tag v0.23.6 is passed as the `hermesAgent` specialArg on cyclops alone, and it keeps its own nixpkgs pin because this repo's nixpkgs does not build the `messaging` package.
+Hermes Agent keeps its own nixpkgs pin because this repo's nixpkgs does not build the packages this flake uses: cyclops takes `hermes-agent` at tag v0.23.6 as the `hermesAgent` specialArg and runs the `messaging` package, and zircon Home Manager takes the same input as `hermesAgent` in `homeExtraSpecialArgs` and installs the `default` package (`hermes` CLI) through `home/hermes.nix`.
 
 ## Agents
 
