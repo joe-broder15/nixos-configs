@@ -87,6 +87,13 @@
       nixosConfigurations.cyclops = mkHost {
         software = ./configurations/cyclops/configuration.nix;
         hardware = ./hardware/cyclops.nix;
+        modules = [
+          home-manager.nixosModules.home-manager
+          {
+            home-manager.useGlobalPkgs = true;
+            home-manager.useUserPackages = true;
+          }
+        ];
         specialArgs.openchamber = inputs.openchamber;
         specialArgs.gufo = inputs.gufo;
         specialArgs.hermesAgent = inputs.hermes-agent;
