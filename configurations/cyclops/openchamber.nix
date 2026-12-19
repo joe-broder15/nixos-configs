@@ -16,6 +16,21 @@ let
   abliteratedModelId = "qwen4-35b-a3b-abliterated-q4";
   abliteratedContext = 262144;
   system = pkgs.stdenv.hostPlatform.system;
+  qwenReasoning = effort: {
+    reasoningEffort = effort;
+  };
+  qwenVariants =
+    map
+      (effort: {
+        id = effort;
+        settings = qwenReasoning effort;
+      })
+      [
+        "xhigh"
+        "high"
+        "low"
+        "off"
+      ];
 
   opencodeConfig = pkgs.writeText "openchamber-opencode.json" (
     builtins.toJSON {
@@ -28,10 +43,14 @@ let
         models.${modelId} = {
           name = modelId;
           limit.context = modelContext;
+          settings = qwenReasoning "xhigh";
+          variants = qwenVariants;
         };
         models.${abliteratedModelId} = {
           name = abliteratedModelId;
           limit.context = abliteratedContext;
+          settings = qwenReasoning "xhigh";
+          variants = qwenVariants;
         };
       };
       plugins = [ "@openchamber/opencode-search-providers" ];
