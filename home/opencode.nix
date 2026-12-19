@@ -43,31 +43,6 @@
                   "off"
                 ];
           };
-        models."NemoChonk-Nano-95B-A7B" =
-          let
-            reasoning = effort: {
-              chat_template_kwargs.reasoning_effort = effort;
-            };
-          in
-          {
-            name = "NemoChonk-Nano-95B-A7B";
-            limit = {
-              context = 524288;
-              output = 262144;
-            };
-            settings = reasoning "high";
-            variants =
-              map
-                (effort: {
-                  id = effort;
-                  settings = reasoning effort;
-                })
-                [
-                  "high"
-                  "low"
-                  "max"
-                ];
-          };
         models."qwen4-35b-a3b-abliterated-q4" =
           let
             reasoning = effort: {
