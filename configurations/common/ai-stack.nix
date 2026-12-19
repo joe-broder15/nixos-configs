@@ -22,10 +22,6 @@ let
   gufoModelsDir = "${gufoStateDir}/models";
 
   llmPort = 8080;
-  embeddingPort = 8090;
-  rerankPort = 8091;
-  asrPort = 8092;
-  ttsPort = 8093;
   openWebuiPort = 8083;
   searxPort = 8888;
   searxHost = "searxng.${baseDomain}";
@@ -410,61 +406,25 @@ let
       "--reasoning-effort"
       "xhigh"
     ];
-  gufoService =
+  gufoAuxCmd =
     {
-      port,
       modality,
       model,
-      servedModelName,
-      host ? "127.0.0.1",
-      extraArgs ? [ ],
-      after ? [
-        "gufo-models.service"
-        "gufo-models-prune.service"
-      ],
-      wants ? [
-        "gufo-models.service"
-        "gufo-models-prune.service"
-      ],
+      servedName,
     }:
-    {
-      description = "gufo ${modality} server (${servedModelName})";
-      inherit after wants;
-      wantedBy = [ "multi-user.target" ];
-      environment = {
-        HOME = gufoStateDir;
-        GUFO_MODELS_DIR = gufoModelsDir;
-      };
-      serviceConfig = {
-        User = gufoUser;
-        Group = gufoGroup;
-        SupplementaryGroups = [
-          "render"
-          "video"
-        ];
-        Restart = "on-failure";
-        RestartSec = 15;
-        TimeoutStartSec = "infinity";
-        LimitMEMLOCK = "infinity";
-        MemoryDenyWriteExecute = false;
-        ExecStart = lib.escapeShellArgs (
-          [
-            gufoBin
-            "serve"
-            "--host"
-            host
-            "--port"
-            (toString port)
-            modality
-            "--model"
-            model
-            "--served-model-name"
-            servedModelName
-          ]
-          ++ extraArgs
-        );
-      };
-    };
+    lib.concatStringsSep " " [
+      gufoBin
+      "serve"
+      "--host"
+      "127.0.0.1"
+      "--port"
+      "\${PORT}"
+      modality
+      "--model"
+      model
+      "--served-model-name"
+      servedName
+    ];
 in
 {
   options.services.aiStack.hfTokenKey = lib.mkOption {
@@ -482,9 +442,6 @@ in
     {
       _module.args.aiStack = {
         llmPort = llmPort;
-        embeddingPort = embeddingPort;
-        asrPort = asrPort;
-        ttsPort = ttsPort;
         searxPort = searxPort;
         llmModel = llmServedName;
         llmContext = llmContext;
@@ -527,10 +484,6 @@ in
         before = [
           "gufo-models-prune.service"
           "llama-swap.service"
-          "gufo-embedding.service"
-          "gufo-rerank.service"
-          "gufo-asr.service"
-          "gufo-tts.service"
         ];
         environment = {
           HOME = gufoStateDir;
@@ -585,10 +538,6 @@ in
         wantedBy = [ "multi-user.target" ];
         before = [
           "llama-swap.service"
-          "gufo-embedding.service"
-          "gufo-rerank.service"
-          "gufo-asr.service"
-          "gufo-tts.service"
         ];
         restartTriggers = [
           (builtins.toJSON gufoKeepModelIds)
@@ -635,7 +584,75 @@ in
               };
               checkEndpoint = "/ready";
             };
+            ${embeddingServedName} = {
+              cmd = gufoAuxCmd {
+                modality = "embedding";
+                model = embeddingModel;
+                servedName = embeddingServedName;
+              };
+              checkEndpoint = "/ready";
+              ttl = 0;
+            };
+            ${rerankServedName} = {
+              cmd = gufoAuxCmd {
+                modality = "rerank";
+                model = rerankModel;
+                servedName = rerankServedName;
+              };
+              checkEndpoint = "/ready";
+              ttl = 0;
+            };
+            ${asrServedName} = {
+              cmd = gufoAuxCmd {
+                modality = "asr";
+                model = asrModel;
+                servedName = asrServedName;
+              };
+              checkEndpoint = "/ready";
+              ttl = 0;
+            };
+            ${ttsServedName} = {
+              cmd = gufoAuxCmd {
+                modality = "tts";
+                model = "${qwen3TtsCustomVoice}";
+                servedName = ttsServedName;
+              };
+              checkEndpoint = "/ready";
+              ttl = 0;
+            };
           };
+          routing = {
+            router = {
+              use = "group";
+              settings.groups = {
+                llm = {
+                  swap = true;
+                  exclusive = true;
+                  members = [
+                    llmServedName
+                    abliteratedServedName
+                  ];
+                };
+                aux = {
+                  swap = false;
+                  exclusive = false;
+                  persistent = true;
+                  members = [
+                    embeddingServedName
+                    rerankServedName
+                    asrServedName
+                    ttsServedName
+                  ];
+                };
+              };
+            };
+          };
+          hooks.on_startup.preload = [
+            embeddingServedName
+            rerankServedName
+            asrServedName
+            ttsServedName
+          ];
         };
       };
 
@@ -673,54 +690,10 @@ in
         };
       };
 
-      systemd.services.gufo-embedding = gufoService {
-        port = embeddingPort;
-        modality = "embedding";
-        model = embeddingModel;
-        servedModelName = embeddingServedName;
-        host = "0.0.0.0";
-      };
-
-      systemd.services.gufo-rerank = gufoService {
-        port = rerankPort;
-        modality = "rerank";
-        model = rerankModel;
-        servedModelName = rerankServedName;
-        host = "0.0.0.0";
-      };
-
-      systemd.services.gufo-asr = gufoService {
-        port = asrPort;
-        modality = "asr";
-        model = asrModel;
-        servedModelName = asrServedName;
-        host = "0.0.0.0";
-      };
-
-      systemd.services.gufo-tts = gufoService {
-        port = ttsPort;
-        modality = "tts";
-        model = qwen3TtsCustomVoice;
-        servedModelName = ttsServedName;
-        host = "0.0.0.0";
-      };
-
-      networking.firewall.extraCommands = lib.concatStringsSep "\n" (
-        lib.flatten (
-          map
-            (port: [
-              "iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString port} -j nixos-fw-accept"
-              "iptables -A nixos-fw -i tailscale0 -p tcp --dport ${toString port} -j nixos-fw-accept"
-            ])
-            [
-              llmPort
-              embeddingPort
-              rerankPort
-              asrPort
-              ttsPort
-            ]
-        )
-      );
+      networking.firewall.extraCommands = lib.concatStringsSep "\n" [
+        "iptables -A nixos-fw -p tcp -s 192.168.1.0/24 ! -i wg0 --dport ${toString llmPort} -j nixos-fw-accept"
+        "iptables -A nixos-fw -i tailscale0 -p tcp --dport ${toString llmPort} -j nixos-fw-accept"
+      ];
 
       services.open-webui = {
         enable = true;
@@ -744,15 +717,15 @@ in
           TASK_MODEL = llmServedName;
           RAG_EMBEDDING_ENGINE = "openai";
           RAG_EMBEDDING_MODEL = embeddingServedName;
-          RAG_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString embeddingPort}/v1";
+          RAG_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llmPort}/v1";
           RAG_OPENAI_API_KEY = "local";
           RAG_EMBEDDING_MODEL_AUTO_UPDATE = "False";
           AUDIO_STT_ENGINE = "openai";
-          AUDIO_STT_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString asrPort}/v1";
+          AUDIO_STT_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llmPort}/v1";
           AUDIO_STT_OPENAI_API_KEY = "local";
           AUDIO_STT_MODEL = asrServedName;
           AUDIO_TTS_ENGINE = "openai";
-          AUDIO_TTS_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString ttsPort}/v1";
+          AUDIO_TTS_OPENAI_API_BASE_URL = "http://127.0.0.1:${toString llmPort}/v1";
           AUDIO_TTS_OPENAI_API_KEY = "local";
           AUDIO_TTS_MODEL = ttsServedName;
           AUDIO_TTS_VOICE = "ryan";
@@ -801,9 +774,6 @@ in
       systemd.services.open-webui = {
         after = [
           "llama-swap.service"
-          "gufo-embedding.service"
-          "gufo-asr.service"
-          "gufo-tts.service"
           "searx.service"
         ];
         path = [ pkgs.ffmpeg-headless ];
