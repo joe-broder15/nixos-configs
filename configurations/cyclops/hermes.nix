@@ -29,6 +29,73 @@ let
   llmModel = aiStack.llmModel;
   llmBaseUrl = "http://${hermesGateway}:${toString aiStack.llmPort}/v1";
   llmContext = aiStack.llmContext;
+  hermesPackage = hermesAgent.packages.${system}.messaging;
+  hermesContainerHome = "/var/lib/hermes/home";
+  chromiumBin = "${pkgs.chromium}/bin/chromium";
+  qwenReasoning = effort: {
+    reasoningEffort = effort;
+  };
+  qwenVariants = map (effort: {
+    id = effort;
+    settings = qwenReasoning effort;
+  }) [
+    "xhigh"
+    "high"
+    "low"
+    "off"
+  ];
+  opencodeConfig = pkgs.writeText "hermes-opencode.json" (
+    builtins.toJSON {
+      "$schema" = "https://opencode.ai/config.json";
+      model = "gufo/${llmModel}";
+      providers.gufo = {
+        name = "gufo (cyclops)";
+        package = "aisdk:@ai-sdk/openai-compatible";
+        settings.baseURL = llmBaseUrl;
+        models.${llmModel} = {
+          name = llmModel;
+          limit = {
+            context = llmContext;
+            output = 262144;
+          };
+          settings = qwenReasoning "xhigh";
+          variants = qwenVariants;
+        };
+        models."qwen4-35b-a3b-abliterated-q4" = {
+          name = "qwen4-35b-a3b-abliterated-q4";
+          limit = {
+            context = 262144;
+            output = 131072;
+          };
+          settings = qwenReasoning "xhigh";
+          variants = qwenVariants;
+        };
+      };
+    }
+  );
+  opencodeSkillDir = pkgs.runCommand "hermes-opencode-skill" { } ''
+    mkdir -p $out/autonomous-ai-agents
+    ln -s ${hermesPackage}/share/hermes-agent/optional-skills/autonomous-ai-agents/opencode $out/autonomous-ai-agents/opencode
+  '';
+  hermesToolPath = pkgs.writeShellScript "hermes-container-tool-path" ''
+    set -eu
+    home=${hermesContainerHome}
+    install -d -o hermes -g hermes -m 0750 "$home" "$home/.local" "$home/.local/bin" "$home/.config" "$home/.config/opencode"
+    install -d -o hermes -g hermes -m 0700 "$home/.config/gh"
+    ln -sfn ${pkgs.chromium}/bin/chromium "$home/.local/bin/chromium"
+    ln -sfn ${pkgs.opencode}/bin/opencode "$home/.local/bin/opencode"
+    ln -sfn ${pkgs.gh}/bin/gh "$home/.local/bin/gh"
+    install -o hermes -g hermes -m 0644 ${opencodeConfig} "$home/.config/opencode/opencode.json"
+    path_line='export PATH="$HOME/.local/bin:${pkgs.chromium}/bin:${pkgs.opencode}/bin:${pkgs.gh}/bin:$PATH"'
+    for rc in "$home/.profile" "$home/.bashrc"; do
+      if [ ! -f "$rc" ]; then
+        printf '%s\n' "$path_line" > "$rc"
+      elif ! grep -Fqx "$path_line" "$rc"; then
+        printf '\n%s\n' "$path_line" >> "$rc"
+      fi
+      chown hermes:hermes "$rc"
+    done
+  '';
   embeddingModel = "embeddinggemma-2";
   embeddingBaseUrl = "http://${hermesGateway}:${toString aiStack.embeddingPort}/v1";
   embeddingDims = 768;
@@ -239,6 +306,7 @@ in
   sops.secrets."discord_secrets/discord_allowed_user_id" = { };
   sops.secrets."hermes/webapp_basic_auth_password" = { };
   sops.secrets."hermes/webapp_basic_auth_secret" = { };
+  sops.secrets."github_secrets/gh_token" = { };
 
   sops.templates."hermes.env" = {
     restartUnits = [ "hermes-agent.service" ];
@@ -248,11 +316,28 @@ in
       HERMES_DASHBOARD_BASIC_AUTH_USERNAME=hermes
       HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=${config.sops.placeholder."hermes/webapp_basic_auth_password"}
       HERMES_DASHBOARD_BASIC_AUTH_SECRET=${config.sops.placeholder."hermes/webapp_basic_auth_secret"}
+      GH_TOKEN=${config.sops.placeholder."github_secrets/gh_token"}
+    '';
+  };
+
+  sops.templates."hermes-gh-hosts.yml" = {
+    owner = "hermes";
+    group = "hermes";
+    mode = "0400";
+    path = "${hermesContainerHome}/.config/gh/hosts.yml";
+    content = ''
+      github.com:
+          git_protocol: https
+          oauth_token: ${config.sops.placeholder."github_secrets/gh_token"}
+          user: joe-broder15
+          users:
+              joe-broder15:
+                  oauth_token: ${config.sops.placeholder."github_secrets/gh_token"}
     '';
   };
 
   services.hermes-agent = {
-    package = hermesAgent.packages.${system}.messaging;
+    package = hermesPackage;
 
     enable = true;
 
@@ -261,13 +346,24 @@ in
     container.extraOptions = [
       "--label"
       "hermes.network=${hermesNetwork}"
+      "--shm-size=1g"
     ];
     addToSystemPackages = true;
+
+    extraPackages = [
+      pkgs.chromium
+      pkgs.opencode
+      pkgs.gh
+    ];
+
+    workingDirectory = "/var/lib/hermes/workspace";
 
     environmentFiles = [ config.sops.templates."hermes.env".path ];
     environment = {
       SEARXNG_URL = searxngUrl;
       MEM0_TELEMETRY = "false";
+      AGENT_BROWSER_EXECUTABLE_PATH = chromiumBin;
+      OPENCODE_CONFIG = "${opencodeConfig}";
     };
 
     settings = {
@@ -280,6 +376,10 @@ in
       };
 
       agent.reasoning_effort = "xhigh";
+
+      browser.executable_path = chromiumBin;
+
+      skills.external_dirs = [ "${opencodeSkillDir}" ];
 
       web = {
         search_backend = "searxng";
@@ -331,6 +431,12 @@ in
       You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler ("Great question," "I'd be happy to"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.
     '';
     hermesHomeFiles."mem0.json" = mem0Config;
+    documents."AGENTS.md" = ''
+      Chromium, OpenCode, and GitHub CLI are installed in this environment.
+      Browser tools launch Chromium from browser.executable_path.
+      Load the github skill before GitHub work and use gh; GH_TOKEN is in HERMES_HOME/.env and gh is logged in under the container home.
+      Load the opencode skill before coding delegation. opencode uses the gufo provider at ${llmBaseUrl} with model gufo/${llmModel} and reasoning effort xhigh.
+    '';
   };
 
   systemd.services.hermes-agent = {
@@ -349,6 +455,21 @@ in
       chmod 0600 ${hermesEnv}
     fi
   '';
+
+  system.activationScripts.hermes-gh-config-dir = lib.stringAfter [ "users" ] ''
+    install -d -m 0700 -o hermes -g hermes ${hermesContainerHome}/.config/gh
+  '';
+  system.activationScripts.setupSecrets.deps = [ "hermes-gh-config-dir" ];
+
+  system.activationScripts.hermes-container-tools =
+    lib.stringAfter
+      [
+        "hermes-agent-setup"
+        "setupSecrets"
+      ]
+      ''
+        ${hermesToolPath}
+      '';
 
   networking.firewall.extraCommands = ''
     ip46tables -I nixos-fw 1 -i ${hermesBridge} -j nixos-fw-refuse
