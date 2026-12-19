@@ -407,6 +407,8 @@ let
       (toString sessions)
       "--context"
       (toString context)
+      "--reasoning-effort"
+      "xhigh"
     ];
   gufoService =
     {
@@ -738,6 +740,7 @@ in
           OPENAI_API_KEY = "local";
           ENABLE_PERSISTENT_CONFIG = "False";
           DEFAULT_MODELS = llmServedName;
+          DEFAULT_MODEL_PARAMS = builtins.toJSON { reasoning_effort = "xhigh"; };
           TASK_MODEL = llmServedName;
           RAG_EMBEDDING_ENGINE = "openai";
           RAG_EMBEDDING_MODEL = embeddingServedName;

@@ -20,7 +20,7 @@
         models."Qwen4-35B-A3B" =
           let
             reasoning = effort: {
-              chat_template_kwargs.reasoning_effort = effort;
+              reasoningEffort = effort;
             };
           in
           {
@@ -46,7 +46,7 @@
         models."qwen4-35b-a3b-abliterated-q4" =
           let
             reasoning = effort: {
-              chat_template_kwargs.reasoning_effort = effort;
+              reasoningEffort = effort;
             };
           in
           {

@@ -279,6 +279,8 @@ in
         context_length = llmContext;
       };
 
+      agent.reasoning_effort = "xhigh";
+
       web = {
         search_backend = "searxng";
       };
