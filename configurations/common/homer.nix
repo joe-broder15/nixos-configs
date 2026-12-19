@@ -70,6 +70,16 @@ in
               logo = logo "tailscale";
               url = "https://login.tailscale.com/admin";
             }
+            {
+              name = "Cursor";
+              icon = "fas fa-code";
+              url = "https://cursor.com";
+            }
+            {
+              name = "Grok";
+              logo = logo "grok";
+              url = "https://grok.com";
+            }
           ];
         }
       ];
