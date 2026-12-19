@@ -93,6 +93,7 @@
 | `discord_secrets/discord_allowed_user_id` | `configurations/cyclops/hermes.nix` |
 | `discord_secrets/discord_bot_token` | `configurations/cyclops/hermes.nix` |
 | `github_secrets/gh_token` | `configurations/common/github-cli.nix` |
+| `github_secrets/gh_token` | `configurations/cyclops/hermes.nix` |
 | `hermes/webapp_basic_auth_password` | `configurations/cyclops/hermes.nix` |
 | `hermes/webapp_basic_auth_secret` | `configurations/cyclops/hermes.nix` |
 | `namecheap_secrets/namecheap_api_key` | `configurations/common/proxy.nix` |
