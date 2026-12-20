@@ -7,8 +7,8 @@
 let
   system = pkgs.stdenv.hostPlatform.system;
   llmBaseUrl = "http://cyclops.local:8080/v1";
-  asrUrl = "http://cyclops.local:8092/v1";
-  ttsUrl = "http://cyclops.local:8093/v1";
+  asrUrl = llmBaseUrl;
+  ttsUrl = llmBaseUrl;
   ttsModel = "qwen3-tts";
   ttsVoice = "ryan";
 

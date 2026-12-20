@@ -20,9 +20,6 @@ let
   hermesEnv = "/var/lib/hermes/.hermes/.env";
   hermesHostPorts = [
     aiStack.llmPort
-    aiStack.embeddingPort
-    aiStack.asrPort
-    aiStack.ttsPort
     aiStack.searxPort
   ];
 
@@ -100,13 +97,13 @@ let
     done
   '';
   embeddingModel = "embeddinggemma-2";
-  embeddingBaseUrl = "http://${hermesGateway}:${toString aiStack.embeddingPort}/v1";
+  embeddingBaseUrl = llmBaseUrl;
   embeddingDims = 768;
   searxngUrl = "http://${hermesGateway}:${toString aiStack.searxPort}";
-  ttsUrl = "http://${hermesGateway}:${toString aiStack.ttsPort}/v1";
+  ttsUrl = llmBaseUrl;
   ttsModel = "qwen3-tts";
   ttsVoice = "ryan";
-  asrUrl = "http://${hermesGateway}:${toString aiStack.asrPort}/v1";
+  asrUrl = llmBaseUrl;
   asrModel = "qwen3-asr";
 
   gufoTtsScript = pkgs.writeShellScript "gufo-tts" ''
@@ -535,7 +532,6 @@ in
   systemd.services.hermes-agent = {
     after = [
       "llama-swap.service"
-      "gufo-embedding.service"
       "searx.service"
     ];
     wants = [ "searx.service" ];
