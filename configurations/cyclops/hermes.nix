@@ -81,6 +81,27 @@ let
       "/usr/share"
     ]
   );
+  botDesktopConfigDirs = lib.concatStringsSep ":" (
+    map (pkg: "${pkg}/etc/xdg") [
+      pkgs.xfce4-panel
+      pkgs.xfce4-settings
+      pkgs.xfwm4
+      pkgs.xfdesktop
+      pkgs.xfconf
+      pkgs.xfce4-terminal
+      pkgs.thunar
+      pkgs.mousepad
+      pkgs.garcon
+      pkgs.libxfce4ui
+      pkgs.libxfce4util
+    ]
+    ++ [ "/etc/xdg" ]
+  );
+  botDesktopDbusDir = pkgs.runCommand "hermes-bot-desktop-dbus-1" { } ''
+    mkdir -p "$out/session.d"
+    cp ${pkgs.dbus}/share/dbus-1/session.conf "$out/session.conf"
+    sed -i '/<include ignore_missing="yes">\/etc\/dbus-1\/session.conf<\/include>/d' "$out/session.conf"
+  '';
   qwenReasoning = effort: {
     reasoningEffort = effort;
   };
@@ -472,6 +493,7 @@ in
     container.extraVolumes = [
       "${hermesRuntimeDir}:/tmp/hermes-runtime:rw"
       "${hermesX11Dir}:/tmp/.X11-unix:rw"
+      "${botDesktopDbusDir}:/etc/dbus-1:ro"
     ];
     container.extraOptions = [
       "--label"
@@ -485,6 +507,8 @@ in
       "FONTCONFIG_FILE=${botDesktopFonts}"
       "--env"
       "XDG_DATA_DIRS=${botDesktopDataDirs}"
+      "--env"
+      "XDG_CONFIG_DIRS=${botDesktopConfigDirs}"
       "--env"
       "HERMES_CUA_DRIVER_CMD=${cuaDriverBin}"
     ];
@@ -512,6 +536,7 @@ in
       XDG_RUNTIME_DIR = "/tmp/hermes-runtime";
       FONTCONFIG_FILE = "${botDesktopFonts}";
       XDG_DATA_DIRS = botDesktopDataDirs;
+      XDG_CONFIG_DIRS = botDesktopConfigDirs;
     };
 
     settings = {
