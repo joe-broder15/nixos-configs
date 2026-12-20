@@ -19,6 +19,7 @@
 | `nixosConfigurations.cyclops` | | | `configurations/common/ai-stack.nix` `configurations/common/tailscale.nix` `configurations/cyclops/comfyui.nix` | |
 | `nixosConfigurations.cyclops` | | | `configurations/cyclops/comfy-cli.nix` `configurations/cyclops/openchamber.nix` `configurations/cyclops/sillytavern.nix` | |
 | `nixosConfigurations.cyclops` | | | `configurations/cyclops/hermes.nix` `home/shell.nix` | |
+| `nixosConfigurations.cyclops` | | | `configurations/cyclops/protonmail-bridge.nix` | |
 | `nixosConfigurations.thinkpad` | `configurations/thinkpad/configuration.nix` | `hardware/thinkpad.nix` | `configurations/common/workstation.nix` `configurations/common/tailscale.nix` | none |
 | `nixosConfigurations.desktop` | `configurations/desktop/configuration.nix` | `hardware/desktop.nix` | `configurations/common/workstation.nix` `configurations/common/tailscale.nix` | none |
 | `homeConfigurations.zircon` | `home/zircon.nix` | none | `home/alias.nix` `home/gtk.nix` `home/hermes.nix` `home/latex.nix` `home/opencode.nix` | brave grokBot hermesAgent |
@@ -57,6 +58,7 @@
 | OpenChamber | `configurations/cyclops/openchamber.nix` | `services.openchamber` |
 | OpenCode | `home/opencode.nix` | `programs.opencode` |
 | Ports | `configurations/common/ports.nix` | `_module.args.ports` |
+| Proton Mail | `configurations/cyclops/protonmail-bridge.nix` | `protonmail-bridge` |
 | Proxy | `configurations/common/proxy.nix` | `services.nginx.enable` |
 | Resilio | `configurations/common/resilio.nix` | `services.resilio` |
 | Server | `configurations/common/server.nix` | `users.users.user` |
@@ -99,6 +101,8 @@
 | `namecheap_secrets/namecheap_api_key` | `configurations/common/proxy.nix` |
 | `namecheap_secrets/namecheap_api_user` | `configurations/common/proxy.nix` |
 | `openchamber/ui_password` | `configurations/cyclops/openchamber.nix` |
+| `protonmail/bridge_email` | `configurations/cyclops/protonmail-bridge.nix` |
+| `protonmail/bridge_imap_password` | `configurations/cyclops/protonmail-bridge.nix` |
 | `resilio_secrets/btskey` | `configurations/common/resilio.nix` |
 | `resilio_secrets/shared_folder_keepass_rw_key` | `configurations/common/resilio.nix` |
 | `resilio_secrets/ui_password` | `configurations/common/resilio.nix` |

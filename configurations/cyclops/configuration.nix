@@ -10,6 +10,7 @@
     ./openchamber.nix
     ./sillytavern.nix
     ./hermes.nix
+    ./protonmail-bridge.nix
   ];
 
   networking.hostName = "cyclops";

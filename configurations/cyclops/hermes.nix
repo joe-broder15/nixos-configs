@@ -24,6 +24,7 @@ let
     aiStack.asrPort
     aiStack.ttsPort
     aiStack.searxPort
+    1143
   ];
 
   llmModel = aiStack.llmModel;
@@ -35,15 +36,18 @@ let
   qwenReasoning = effort: {
     reasoningEffort = effort;
   };
-  qwenVariants = map (effort: {
-    id = effort;
-    settings = qwenReasoning effort;
-  }) [
-    "xhigh"
-    "high"
-    "low"
-    "off"
-  ];
+  qwenVariants =
+    map
+      (effort: {
+        id = effort;
+        settings = qwenReasoning effort;
+      })
+      [
+        "xhigh"
+        "high"
+        "low"
+        "off"
+      ];
   opencodeConfig = pkgs.writeText "hermes-opencode.json" (
     builtins.toJSON {
       "$schema" = "https://opencode.ai/config.json";
@@ -520,7 +524,8 @@ in
         You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what's verified, and what's left, never a replay of the process. No filler ("Great question," "I'd be happy to"), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it's right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.
       '';
       "mem0.json" = mem0Config;
-    } // obsidianHermesHomeFiles;
+    }
+    // obsidianHermesHomeFiles;
     documents."AGENTS.md" = ''
       Chromium, OpenCode, GitHub CLI, RTK, agent-browser, and defuddle are installed in this environment.
       Browser tools launch Chromium from browser.executable_path.
@@ -580,6 +585,18 @@ in
     {
       assertion = !(lib.elem hermesWebappPort config.networking.firewall.allowedTCPPorts);
       message = "Hermes webapp port stays off allowedTCPPorts";
+    }
+    {
+      assertion = !(lib.elem 1143 config.networking.firewall.allowedTCPPorts);
+      message = "Proton Mail Bridge IMAP stays off allowedTCPPorts; Hermes reaches it only on ${hermesBridge}";
+    }
+    {
+      assertion = !(lib.elem 1025 config.networking.firewall.allowedTCPPorts);
+      message = "Proton Mail Bridge SMTP stays off allowedTCPPorts";
+    }
+    {
+      assertion = !(lib.elem 1025 hermesHostPorts);
+      message = "Proton Mail Bridge SMTP stays off hermesHostPorts";
     }
   ];
 
