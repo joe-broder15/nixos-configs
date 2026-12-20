@@ -29,7 +29,80 @@ let
   llmContext = aiStack.llmContext;
   hermesPackage = hermesAgent.packages.${system}.messaging;
   hermesContainerHome = "/var/lib/hermes/home";
+  hermesRuntimeDir = "/var/lib/hermes/bot-desktop-runtime";
+  hermesX11Dir = "/var/lib/hermes/x11-unix";
   chromiumBin = "${pkgs.chromium}/bin/chromium";
+  cuaDriver = hermesAgent.packages.${system}."pm-cua-driver".overrideAttrs (old: {
+    buildInputs = (old.buildInputs or [ ]) ++ [
+      pkgs.libx11
+      pkgs.libxi
+      pkgs.libxkbcommon
+    ];
+  });
+  cuaDriverBin = "${cuaDriver}/bin/cua-driver";
+  botDesktopPackages = [
+    pkgs.tigervnc
+    pkgs.xfwm4
+    pkgs.xfce4-panel
+    pkgs.xfdesktop
+    pkgs.xfce4-settings
+    pkgs.xfce4-terminal
+    pkgs.xfconf
+    pkgs.thunar
+    pkgs.mousepad
+    pkgs.dbus
+    pkgs.xauth
+    pkgs.xdpyinfo
+    pkgs.setxkbmap
+    pkgs.xprop
+    pkgs.xsetroot
+    pkgs.xset
+    pkgs.at-spi2-core
+    cuaDriver
+  ];
+  botDesktopSharePackages = botDesktopPackages ++ [
+    pkgs.dejavu_fonts
+    pkgs.liberation_ttf
+    pkgs.adwaita-icon-theme
+    pkgs.hicolor-icon-theme
+    pkgs.gnome-themes-extra
+    pkgs.xfwm4-themes
+    pkgs.shared-mime-info
+  ];
+  botDesktopFonts = pkgs.makeFontsConf {
+    fontDirectories = [
+      pkgs.dejavu_fonts
+      pkgs.liberation_ttf
+    ];
+  };
+  botDesktopDataDirs = lib.concatStringsSep ":" (
+    map (pkg: "${pkg}/share") botDesktopSharePackages
+    ++ [
+      "/usr/local/share"
+      "/usr/share"
+    ]
+  );
+  botDesktopConfigDirs = lib.concatStringsSep ":" (
+    map (pkg: "${pkg}/etc/xdg") [
+      pkgs.xfce4-panel
+      pkgs.xfce4-settings
+      pkgs.xfwm4
+      pkgs.xfdesktop
+      pkgs.xfconf
+      pkgs.xfce4-terminal
+      pkgs.thunar
+      pkgs.mousepad
+      pkgs.garcon
+      pkgs.libxfce4ui
+      pkgs.libxfce4util
+    ]
+    ++ [ "/etc/xdg" ]
+  );
+  botDesktopDbusDir = pkgs.runCommand "hermes-bot-desktop-dbus-1" { } ''
+    mkdir -p "$out/session.d"
+    cp ${pkgs.dbus}/share/dbus-1/session.conf "$out/session.conf"
+    sed -i '/<include ignore_missing="yes">\/etc\/dbus-1\/session.conf<\/include>/d' "$out/session.conf"
+  '';
   qwenReasoning = effort: {
     reasoningEffort = effort;
   };
@@ -262,20 +335,25 @@ let
     }) (collectSkillFiles obsidianSkillRoot "")
   );
 
-  hermesContainerPath = lib.concatStringsSep ":" [
-    "${pkgs.rtk}/bin"
-    "${pkgs.agent-browser}/bin"
-    "${pkgs.defuddle}/bin"
-    "${pkgs.chromium}/bin"
-    "${pkgs.opencode}/bin"
-    "${pkgs.gh}/bin"
-    "/usr/local/sbin"
-    "/usr/local/bin"
-    "/usr/sbin"
-    "/usr/bin"
-    "/sbin"
-    "/bin"
-  ];
+  hermesContainerPath = lib.concatStringsSep ":" (
+    [
+      "${pkgs.rtk}/bin"
+      "${pkgs.agent-browser}/bin"
+      "${pkgs.defuddle}/bin"
+      "${pkgs.chromium}/bin"
+      "${pkgs.opencode}/bin"
+      "${pkgs.gh}/bin"
+    ]
+    ++ map (pkg: "${pkg}/bin") botDesktopPackages
+    ++ [
+      "/usr/local/sbin"
+      "/usr/local/bin"
+      "/usr/sbin"
+      "/usr/bin"
+      "/sbin"
+      "/bin"
+    ]
+  );
 
   pythonPkgs = config.services.hermes-agent.package.python.pkgs;
 
@@ -416,12 +494,27 @@ in
 
     container.enable = true;
     container.hostUsers = [ "user" ];
+    container.extraVolumes = [
+      "${hermesRuntimeDir}:/tmp/hermes-runtime:rw"
+      "${hermesX11Dir}:/tmp/.X11-unix:rw"
+      "${botDesktopDbusDir}:/etc/dbus-1:ro"
+    ];
     container.extraOptions = [
       "--label"
       "hermes.network=${hermesNetwork}"
       "--shm-size=1g"
       "--env"
       "PATH=${hermesContainerPath}"
+      "--env"
+      "XDG_RUNTIME_DIR=/tmp/hermes-runtime"
+      "--env"
+      "FONTCONFIG_FILE=${botDesktopFonts}"
+      "--env"
+      "XDG_DATA_DIRS=${botDesktopDataDirs}"
+      "--env"
+      "XDG_CONFIG_DIRS=${botDesktopConfigDirs}"
+      "--env"
+      "HERMES_CUA_DRIVER_CMD=${cuaDriverBin}"
     ];
     addToSystemPackages = true;
 
@@ -432,7 +525,8 @@ in
       pkgs.rtk
       pkgs.agent-browser
       pkgs.defuddle
-    ];
+    ]
+    ++ botDesktopSharePackages;
 
     workingDirectory = "/var/lib/hermes/workspace";
 
@@ -442,6 +536,11 @@ in
       MEM0_TELEMETRY = "false";
       AGENT_BROWSER_EXECUTABLE_PATH = chromiumBin;
       OPENCODE_CONFIG = "${opencodeConfig}";
+      HERMES_CUA_DRIVER_CMD = cuaDriverBin;
+      XDG_RUNTIME_DIR = "/tmp/hermes-runtime";
+      FONTCONFIG_FILE = "${botDesktopFonts}";
+      XDG_DATA_DIRS = botDesktopDataDirs;
+      XDG_CONFIG_DIRS = botDesktopConfigDirs;
     };
 
     settings = {
@@ -456,6 +555,15 @@ in
       agent.reasoning_effort = "xhigh";
 
       browser.executable_path = chromiumBin;
+      browser.headed = true;
+
+      bot_desktop = {
+        geometry = "1440x900";
+        auto_start = true;
+        min_free_memory_mb = 1536;
+        idle_stop_minutes = 30;
+        placement = "auto";
+      };
 
       skills.external_dirs = [ "${opencodeSkillDir}" ];
 
@@ -529,6 +637,7 @@ in
     // obsidianHermesHomeFiles;
     documents."AGENTS.md" = ''
       Chromium, OpenCode, GitHub CLI, RTK, agent-browser, and defuddle are installed in this environment.
+      Agent Screen is the headless Xfce desktop in this container: TigerVNC Xvnc, xfce4-panel, xfwm4, xfdesktop, xfsettingsd, and cua-driver are on PATH. bot_desktop.auto_start starts the screen on the first computer_use call or headed browser use. browser.headed is true so the bot browser opens on that screen. HERMES_CUA_DRIVER_CMD points at the pinned cua-driver.
       Browser tools launch Chromium from browser.executable_path.
       agent-browser uses AGENT_BROWSER_EXECUTABLE_PATH for that same Chromium. Run agent-browser skills get core before the first agent-browser command.
       Load the github skill before GitHub work and use gh; GH_TOKEN is in HERMES_HOME/.env and gh is logged in under the container home.
@@ -556,6 +665,10 @@ in
 
   system.activationScripts.hermes-gh-config-dir = lib.stringAfter [ "users" ] ''
     install -d -m 0700 -o hermes -g hermes ${hermesContainerHome}/.config/gh
+  '';
+  system.activationScripts.hermes-bot-desktop-dirs = lib.stringAfter [ "users" ] ''
+    install -d -m 0700 -o hermes -g hermes ${hermesRuntimeDir}
+    install -d -m 1777 ${hermesX11Dir}
   '';
   system.activationScripts.setupSecrets.deps = [ "hermes-gh-config-dir" ];
 
