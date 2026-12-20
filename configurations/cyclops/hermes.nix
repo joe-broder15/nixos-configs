@@ -509,8 +509,12 @@ in
       (stripDeps pythonPkgs.portalocker)
       pythonPkgs.greenlet
       pythonPkgs.backoff
-      pythonPkgs.tiktoken
+      (stripDeps pythonPkgs.tiktoken)
       pythonPkgs.regex
+      (stripDeps pythonPkgs.blobfile)
+      pythonPkgs.filelock
+      pythonPkgs.lxml
+      pythonPkgs.pycryptodomex
     ];
     hermesHomeFiles = {
       "SOUL.md" = ''
