@@ -4,10 +4,22 @@
   ...
 }:
 
+let
+  ponytailVersion = "5.4.0";
+  ponytailSrc = pkgs.fetchurl {
+    url = "https://registry.npmjs.org/@dietrichgebert/ponytail/-/ponytail-${ponytailVersion}.tgz";
+    hash = "sha512-OF8l9fZ2/Dk01nxqDhS3C2qZOILIoSBdj261tP/og7P/UnJ1+AvaDedG9swL3KoNE//C6RqOqpXfr5gYJuqfig==";
+  };
+  ponytail = pkgs.runCommand "ponytail-${ponytailVersion}" { } ''
+    mkdir -p $out
+    tar -xzf ${ponytailSrc} -C $out --strip-components=1
+  '';
+in
 {
   programs.opencode = {
     enable = true;
     settings = {
+      plugins = [ "${ponytail}" ];
       model = "xai/grok-4.7";
       mcp.servers.mcp-nixos = {
         type = "local";
