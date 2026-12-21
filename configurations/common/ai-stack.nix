@@ -31,6 +31,7 @@ let
     "embeddinggemma-2"
     "qwen3-reranker-0.6b"
     "qwen3-asr"
+    "nemochonk-nano-95b-a7b-q4"
   ];
   gufoKeepCustomDirs = [
     "qwen4-35b-a3b-abliterated"
@@ -65,6 +66,13 @@ let
   abliteratedServedName = "qwen4-35b-a3b-abliterated-q4";
   llmAbliteratedContext = 262144;
   llmAbliteratedSessions = 1;
+
+  nemochonkModelId = "nemochonk-nano-95b-a7b-q4";
+  nemochonkServedName = "NemoChonk-Nano-95B-A7B";
+  nemochonkDir = "${gufoModelsDir}/${nemochonkModelId}";
+  nemochonkMtpModel = "${nemochonkDir}/mtp-NemoChonk-Nano-95B-A7B-Preview-Q8_0.gguf";
+  llmNemochonkContext = 262144;
+  llmNemochonkSessions = 1;
 
   qwen3TtsRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
   qwen3TtsRev = "0c0e3051f131929182e2c023b9537f8b1c68adfe";
@@ -207,7 +215,13 @@ let
 
   gufoModelsPrune = pkgs.writeShellScript "gufo-models-prune" ''
     set -u
-    PATH=${lib.makeBinPath [ pkgs.coreutils pkgs.jq pkgs.findutils ]}:$PATH
+    PATH=${
+      lib.makeBinPath [
+        pkgs.coreutils
+        pkgs.jq
+        pkgs.findutils
+      ]
+    }:$PATH
     models_dir="''${GUFO_MODELS_DIR:-${gufoModelsDir}}"
     gufo_bin="''${GUFO_BIN:-${gufoBin}}"
     keep_models=(${bashArgs gufoKeepModelIds})
@@ -384,28 +398,37 @@ let
       servedName,
       sessions,
       context,
+      mtpModel ? null,
     }:
-    lib.concatStringsSep " " [
-      gufoBin
-      "serve"
-      "--host"
-      "127.0.0.1"
-      "--port"
-      "\${PORT}"
-      "llm"
-      "--model"
-      model
-      "--served-model-name"
-      servedName
-      "--speculative"
-      "mtp"
-      "--sessions"
-      (toString sessions)
-      "--context"
-      (toString context)
-      "--reasoning-effort"
-      "xhigh"
-    ];
+    lib.concatStringsSep " " (
+      [
+        gufoBin
+        "serve"
+        "--host"
+        "127.0.0.1"
+        "--port"
+        "\${PORT}"
+        "llm"
+        "--model"
+        model
+        "--served-model-name"
+        servedName
+        "--speculative"
+        "mtp"
+      ]
+      ++ lib.optionals (mtpModel != null) [
+        "--mtp-model"
+        mtpModel
+      ]
+      ++ [
+        "--sessions"
+        (toString sessions)
+        "--context"
+        (toString context)
+        "--reasoning-effort"
+        "xhigh"
+      ]
+    );
   gufoAuxCmd =
     {
       modality,
@@ -499,7 +522,9 @@ in
         script = ''
           set -eu
           mkdir -p "$GUFO_MODELS_DIR"
-          ${lib.concatMapStringsSep "\n" (id: "${gufoBin} model install ${lib.escapeShellArg id}") gufoKeepModelIds}
+          ${lib.concatMapStringsSep "\n" (
+            id: "${gufoBin} model install ${lib.escapeShellArg id}"
+          ) gufoKeepModelIds}
         '';
       };
 
@@ -584,6 +609,16 @@ in
               };
               checkEndpoint = "/ready";
             };
+            ${nemochonkServedName} = {
+              cmd = gufoSwapCmd {
+                model = nemochonkModelId;
+                servedName = nemochonkServedName;
+                sessions = llmNemochonkSessions;
+                context = llmNemochonkContext;
+                mtpModel = nemochonkMtpModel;
+              };
+              checkEndpoint = "/ready";
+            };
             ${embeddingServedName} = {
               cmd = gufoAuxCmd {
                 modality = "embedding";
@@ -631,6 +666,7 @@ in
                   members = [
                     llmServedName
                     abliteratedServedName
+                    nemochonkServedName
                   ];
                 };
                 aux = {
