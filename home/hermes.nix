@@ -51,11 +51,12 @@ in
 
   programs.hermes-agent = {
     enable = true;
+    desktop.enable = true;
     package = hermesAgent.packages.${system}.default;
   };
 
   services.hermes-agent = {
-    enable = true;
+    enable = false;
     package = hermesAgent.packages.${system}.default;
 
     settings = {
