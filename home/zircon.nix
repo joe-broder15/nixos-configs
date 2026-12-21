@@ -36,6 +36,7 @@
     proton-vpn
     keepassxc
     claude-code
+    chatgpt
     grok-build
     grokBot
     code-cursor
