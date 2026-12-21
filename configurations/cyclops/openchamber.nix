@@ -51,7 +51,7 @@ let
   opencodeConfig = pkgs.writeText "openchamber-opencode.json" (
     builtins.toJSON {
       "$schema" = "https://opencode.ai/config.json";
-      model = "gufo/${modelId}";
+      model = "gufo/${nemochonkModelId}";
       providers.gufo = {
         name = "gufo";
         package = "aisdk:@ai-sdk/openai-compatible";
