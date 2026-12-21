@@ -15,6 +15,8 @@ let
   modelId = aiStack.llmModel;
   abliteratedModelId = "qwen4-35b-a3b-abliterated-q4";
   abliteratedContext = 262144;
+  nemochonkModelId = "NemoChonk-Nano-95B-A7B";
+  nemochonkContext = 262144;
   system = pkgs.stdenv.hostPlatform.system;
   qwenReasoning = effort: {
     reasoningEffort = effort;
@@ -31,11 +33,25 @@ let
         "low"
         "off"
       ];
+  nemochonkReasoning = effort: {
+    reasoningEffort = effort;
+  };
+  nemochonkVariants =
+    map
+      (effort: {
+        id = effort;
+        settings = nemochonkReasoning effort;
+      })
+      [
+        "max"
+        "high"
+        "low"
+      ];
 
   opencodeConfig = pkgs.writeText "openchamber-opencode.json" (
     builtins.toJSON {
       "$schema" = "https://opencode.ai/config.json";
-      model = "gufo/${modelId}";
+      model = "gufo/${nemochonkModelId}";
       providers.gufo = {
         name = "gufo";
         package = "aisdk:@ai-sdk/openai-compatible";
@@ -51,6 +67,12 @@ let
           limit.context = abliteratedContext;
           settings = qwenReasoning "xhigh";
           variants = qwenVariants;
+        };
+        models.${nemochonkModelId} = {
+          name = nemochonkModelId;
+          limit.context = nemochonkContext;
+          settings = nemochonkReasoning "high";
+          variants = nemochonkVariants;
         };
       };
       plugins = [ "@openchamber/opencode-search-providers" ];

@@ -4,11 +4,23 @@
   ...
 }:
 
+let
+  ponytailVersion = "5.4.0";
+  ponytailSrc = pkgs.fetchurl {
+    url = "https://registry.npmjs.org/@dietrichgebert/ponytail/-/ponytail-${ponytailVersion}.tgz";
+    hash = "sha512-OF8l9fZ2/Dk01nxqDhS3C2qZOILIoSBdj261tP/og7P/UnJ1+AvaDedG9swL3KoNE//C6RqOqpXfr5gYJuqfig==";
+  };
+  ponytail = pkgs.runCommand "ponytail-${ponytailVersion}" { } ''
+    mkdir -p $out
+    tar -xzf ${ponytailSrc} -C $out --strip-components=1
+  '';
+in
 {
   programs.opencode = {
     enable = true;
     settings = {
-      model = "xai/grok-4.7";
+      plugins = [ "${ponytail}" ];
+      model = "gufo/NemoChonk-Nano-95B-A7B";
       mcp.servers.mcp-nixos = {
         type = "local";
         command = [ (lib.getExe pkgs.mcp-nixos) ];
@@ -67,6 +79,31 @@
                   "high"
                   "low"
                   "off"
+                ];
+          };
+        models."NemoChonk-Nano-95B-A7B" =
+          let
+            reasoning = effort: {
+              reasoningEffort = effort;
+            };
+          in
+          {
+            name = "NemoChonk-Nano-95B-A7B";
+            limit = {
+              context = 262144;
+              output = 131072;
+            };
+            settings = reasoning "high";
+            variants =
+              map
+                (effort: {
+                  id = effort;
+                  settings = reasoning effort;
+                })
+                [
+                  "max"
+                  "high"
+                  "low"
                 ];
           };
       };

@@ -27,6 +27,8 @@ let
   llmModel = aiStack.llmModel;
   llmBaseUrl = "http://${hermesGateway}:${toString aiStack.llmPort}/v1";
   llmContext = aiStack.llmContext;
+  nemochonkModel = "NemoChonk-Nano-95B-A7B";
+  nemochonkContext = 262144;
   hermesPackage = hermesAgent.packages.${system}.messaging;
   hermesContainerHome = "/var/lib/hermes/home";
   hermesRuntimeDir = "/var/lib/hermes/bot-desktop-runtime";
@@ -118,14 +120,34 @@ let
         "low"
         "off"
       ];
+  nemochonkVariants =
+    map
+      (effort: {
+        id = effort;
+        settings = qwenReasoning effort;
+      })
+      [
+        "max"
+        "high"
+        "low"
+      ];
   opencodeConfig = pkgs.writeText "hermes-opencode.json" (
     builtins.toJSON {
       "$schema" = "https://opencode.ai/config.json";
-      model = "gufo/${llmModel}";
+      model = "gufo/${nemochonkModel}";
       providers.gufo = {
         name = "gufo (cyclops)";
         package = "aisdk:@ai-sdk/openai-compatible";
         settings.baseURL = llmBaseUrl;
+        models.${nemochonkModel} = {
+          name = nemochonkModel;
+          limit = {
+            context = nemochonkContext;
+            output = 131072;
+          };
+          settings = qwenReasoning "high";
+          variants = nemochonkVariants;
+        };
         models.${llmModel} = {
           name = llmModel;
           limit = {
@@ -546,13 +568,13 @@ in
     settings = {
       model = {
         provider = "custom";
-        default = llmModel;
+        default = nemochonkModel;
         base_url = llmBaseUrl;
         api_key = "local";
-        context_length = llmContext;
+        context_length = nemochonkContext;
       };
 
-      agent.reasoning_effort = "xhigh";
+      agent.reasoning_effort = "high";
 
       browser.executable_path = chromiumBin;
       browser.headed = true;
@@ -641,7 +663,7 @@ in
       Browser tools launch Chromium from browser.executable_path.
       agent-browser uses AGENT_BROWSER_EXECUTABLE_PATH for that same Chromium. Run agent-browser skills get core before the first agent-browser command.
       Load the github skill before GitHub work and use gh; GH_TOKEN is in HERMES_HOME/.env and gh is logged in under the container home.
-      Load the opencode skill before coding delegation. opencode uses the gufo provider at ${llmBaseUrl} with model gufo/${llmModel} and reasoning effort xhigh.
+      Load the opencode skill before coding delegation. opencode uses the gufo provider at ${llmBaseUrl} with model gufo/${nemochonkModel} and reasoning effort high.
       The hermes-lcm plugin is the context engine lcm. The rtk-rewrite plugin rewrites terminal commands through rtk when rtk is on PATH.
       Official Obsidian skills from obsidianmd/obsidian-skills 1.2.4 live under HERMES_HOME/skills. Load the matching skill before Obsidian Markdown, Bases, JSON Canvas, Obsidian CLI, Obsidian Headless, Defuddle, or Knap work. defuddle parse <url> --md extracts clean Markdown from a web page.
     '';
