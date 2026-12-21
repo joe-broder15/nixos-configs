@@ -71,7 +71,7 @@ let
   nemochonkServedName = "NemoChonk-Nano-95B-A7B";
   nemochonkDir = "${gufoModelsDir}/${nemochonkModelId}";
   nemochonkMtpModel = "${nemochonkDir}/mtp-NemoChonk-Nano-95B-A7B-Preview-Q8_0.gguf";
-  llmNemochonkContext = 262144;
+  llmNemochonkContext = 524288;
   llmNemochonkSessions = 1;
 
   qwen3TtsRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
