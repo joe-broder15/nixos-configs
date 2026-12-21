@@ -90,7 +90,7 @@ in
           {
             name = "NemoChonk-Nano-95B-A7B";
             limit = {
-              context = 262144;
+              context = 524288;
               output = 131072;
             };
             settings = reasoning "high";

@@ -27,7 +27,7 @@ let
   llmBaseUrl = "http://${hermesGateway}:${toString aiStack.llmPort}/v1";
   llmContext = aiStack.llmContext;
   nemochonkModel = "NemoChonk-Nano-95B-A7B";
-  nemochonkContext = 262144;
+  nemochonkContext = 524288;
   hermesPackage = hermesAgent.packages.${system}.messaging;
   hermesContainerHome = "/var/lib/hermes/home";
   hermesRuntimeDir = "/var/lib/hermes/bot-desktop-runtime";

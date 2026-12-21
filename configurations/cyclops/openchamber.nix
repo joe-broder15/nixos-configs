@@ -16,7 +16,7 @@ let
   abliteratedModelId = "qwen4-35b-a3b-abliterated-q4";
   abliteratedContext = 262144;
   nemochonkModelId = "NemoChonk-Nano-95B-A7B";
-  nemochonkContext = 262144;
+  nemochonkContext = 524288;
   system = pkgs.stdenv.hostPlatform.system;
   qwenReasoning = effort: {
     reasoningEffort = effort;
