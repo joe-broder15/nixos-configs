@@ -26,7 +26,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     gufo.url = "github:gufo-org/gufo/v0.44.0";
-    hermes-agent.url = "github:NousResearch/hermes-agent/v0.23.6";
+    hermes-agent.url = "github:NousResearch/hermes-agent/v1.0.8";
   };
 
   outputs =
