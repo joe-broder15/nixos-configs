@@ -61,6 +61,7 @@
       "Alacritty.desktop"
       "code.desktop"
       "grok-bot.desktop"
+      "com.nousresearch.hermes.desktop"
       "org.gnome.Nautilus.desktop"
       "discord.desktop"
       "proton-mail.desktop"
