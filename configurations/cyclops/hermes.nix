@@ -39,6 +39,7 @@ let
       pkgs.libx11
       pkgs.libxi
       pkgs.libxkbcommon
+      pkgs.libXtst
     ];
   });
   cuaDriverBin = "${cuaDriver}/bin/cua-driver";
