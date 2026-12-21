@@ -69,6 +69,31 @@
                   "off"
                 ];
           };
+        models."NemoChonk-Nano-95B-A7B" =
+          let
+            reasoning = effort: {
+              reasoningEffort = effort;
+            };
+          in
+          {
+            name = "NemoChonk-Nano-95B-A7B";
+            limit = {
+              context = 262144;
+              output = 131072;
+            };
+            settings = reasoning "high";
+            variants =
+              map
+                (effort: {
+                  id = effort;
+                  settings = reasoning effort;
+                })
+                [
+                  "max"
+                  "high"
+                  "low"
+                ];
+          };
       };
     };
     cli.theme.name = "dracula";
