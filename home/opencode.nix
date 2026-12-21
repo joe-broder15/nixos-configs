@@ -20,7 +20,7 @@ in
     enable = true;
     settings = {
       plugins = [ "${ponytail}" ];
-      model = "xai/grok-4.7";
+      model = "gufo/NemoChonk-Nano-95B-A7B";
       mcp.servers.mcp-nixos = {
         type = "local";
         command = [ (lib.getExe pkgs.mcp-nixos) ];
