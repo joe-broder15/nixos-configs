@@ -71,8 +71,9 @@ let
   nemochonkServedName = "NemoChonk-Nano-95B-A7B";
   nemochonkDir = "${gufoModelsDir}/${nemochonkModelId}";
   nemochonkMtpModel = "${nemochonkDir}/mtp-NemoChonk-Nano-95B-A7B-Preview-Q8_0.gguf";
+  nemochonkMmproj = "${nemochonkDir}/mmproj-BF16.gguf";
   llmNemochonkContext = 262144;
-  llmNemochonkSessions = 1;
+  llmNemochonkSessions = 2;
 
   qwen3TtsRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
   qwen3TtsRev = "0c0e3051f131929182e2c023b9537f8b1c68adfe";
@@ -399,6 +400,7 @@ let
       sessions,
       context,
       mtpModel ? null,
+      mmproj ? null,
     }:
     lib.concatStringsSep " " (
       [
@@ -419,6 +421,10 @@ let
       ++ lib.optionals (mtpModel != null) [
         "--mtp-model"
         mtpModel
+      ]
+      ++ lib.optionals (mmproj != null) [
+        "--mmproj"
+        mmproj
       ]
       ++ [
         "--sessions"
@@ -616,6 +622,7 @@ in
                 sessions = llmNemochonkSessions;
                 context = llmNemochonkContext;
                 mtpModel = nemochonkMtpModel;
+                mmproj = nemochonkMmproj;
               };
               checkEndpoint = "/ready";
             };
