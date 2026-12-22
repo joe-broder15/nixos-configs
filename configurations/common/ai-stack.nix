@@ -867,7 +867,7 @@ in
             }
             {
               name = "Hermes";
-              logo = "https://raw.githubusercontent.com/NousResearch/hermes-agent/v1.0.8/apps/desktop/assets/icon.png";
+              logo = "https://cdn.jsdelivr.net/gh/NousResearch/hermes-agent@v1.0.8/apps/desktop/assets/icon.png";
               url = "https://hermes.${baseDomain}";
             }
           ];
