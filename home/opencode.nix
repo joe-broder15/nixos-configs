@@ -38,7 +38,7 @@ in
           {
             name = "Qwen4-35B-A3B";
             limit = {
-              context = 524288;
+              context = 262144;
               output = 262144;
             };
             settings = reasoning "xhigh";

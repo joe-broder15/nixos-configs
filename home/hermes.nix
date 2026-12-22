@@ -65,7 +65,7 @@ in
         default = "Qwen4-35B-A3B";
         base_url = llmBaseUrl;
         api_key = "local";
-        context_length = 524288;
+        context_length = 262144;
       };
 
       agent.reasoning_effort = "xhigh";

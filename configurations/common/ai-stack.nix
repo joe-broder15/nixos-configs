@@ -49,7 +49,7 @@ let
   asrServedName = "qwen3-asr";
   ttsServedName = "qwen3-tts";
 
-  llmContext = 524288;
+  llmContext = 262144;
 
   abliteratedRepo = "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF";
   abliteratedRev = "adc42b50ad912f36717a5c8836bd1922a18caac7";
@@ -66,7 +66,7 @@ let
   abliteratedMmprojBytes = 902822144;
   abliteratedServedName = "qwen4-35b-a3b-abliterated-q4";
   llmAbliteratedContext = 262144;
-  llmAbliteratedSessions = 1;
+  llmAbliteratedSessions = 2;
 
   nemochonkModelId = "nemochonk-nano-95b-a7b-q4";
   nemochonkServedName = "NemoChonk-Nano-95B-A7B";
