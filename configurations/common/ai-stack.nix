@@ -35,6 +35,7 @@ let
   ];
   gufoKeepCustomDirs = [
     "qwen4-35b-a3b-abliterated"
+    uncensoredDirName
   ];
 
   llmModel = builtins.elemAt gufoKeepModelIds 0;
@@ -74,6 +75,21 @@ let
   nemochonkMmproj = "${nemochonkDir}/mmproj-BF16.gguf";
   llmNemochonkContext = 262144;
   llmNemochonkSessions = 2;
+
+  uncensoredRepo = "kicer/NemoChonk-Nano-95B-A7B-Uncensored-GGUF";
+  uncensoredRev = "8b05984018c4058451ada37a25559f5e2b11d89c";
+  uncensoredDirName = "nemochonk-nano-95b-a7b-uncensored";
+  uncensoredDir = "${gufoModelsDir}/${uncensoredDirName}";
+  uncensoredQuantDir = "${uncensoredDir}/MXFP4_MOE";
+  uncensoredShard1 = "NemoChonk-Nano-95B-A7B-Uncensored-MXFP4_MOE-00001-of-00002.gguf";
+  uncensoredShard2 = "NemoChonk-Nano-95B-A7B-Uncensored-MXFP4_MOE-00002-of-00002.gguf";
+  uncensoredShard1Sha = "ac20673d594b3139ae133272423008e298b027753bc77cff3fdb0be362a0db9f";
+  uncensoredShard1Bytes = 49524184896;
+  uncensoredShard2Sha = "79c371fa0b853d3408fab815687a6bc615da4191cddc5a739574fd5d90725e66";
+  uncensoredShard2Bytes = 3858659584;
+  uncensoredMtpSha = "634a6f417421b99bc16e02e1844e55b352406de3adbbd84e4df6fbb536ba69ce";
+  uncensoredMmprojSha = "6bbdcc3e5c69bc909d19fbd9f7eaaf35096018354398ec723198d932b0b1087b";
+  uncensoredServedName = "nemochonk-nano-95b-a7b-uncensored-mxfp4";
 
   qwen3TtsRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
   qwen3TtsRev = "0c0e3051f131929182e2c023b9537f8b1c68adfe";
@@ -210,6 +226,77 @@ let
       "$base/mmproj-BF16.gguf" \
       "${abliteratedDir}" \
       "$official/mmproj-BF16.gguf"
+  '';
+
+  uncensoredFetch = pkgs.writeShellScript "gufo-nemochonk-uncensored-fetch" ''
+    set -euo pipefail
+    PATH=${pkgs.coreutils}/bin:${pkgs.curl}/bin:$PATH
+
+    verify() {
+      local sha="$1" file="$2"
+      echo "$sha  $file" | sha256sum -c --status
+    }
+
+    fetch() {
+      local name="$1" sha="$2" size="$3" url="$4" dest="$5"
+      local final="$dest/$name" partial="$dest/$name.partial"
+      mkdir -p "$dest"
+      if [[ -f "$final" ]] && verify "$sha" "$final"; then
+        rm -f "$partial"
+        return 0
+      fi
+      rm -f "$final"
+      local -a resume=()
+      if [[ -f "$partial" ]]; then
+        local have
+        have=$(stat -c %s "$partial")
+        if (( have > size )); then
+          rm -f "$partial"
+        elif (( have > 0 )); then
+          resume=(-C -)
+        fi
+      fi
+      local -a hdr=()
+      local token="''${HF_TOKEN-}"
+      if [[ -n "$token" ]]; then
+        hdr=(-H "Authorization: Bearer $token")
+      fi
+      echo "downloading $name"
+      curl -fL --retry 8 --retry-delay 5 --retry-all-errors \
+        "''${resume[@]}" "''${hdr[@]}" -o "$partial" "$url"
+      if ! verify "$sha" "$partial"; then
+        rm -f "$partial"
+        echo "sha256 mismatch: $name" >&2
+        exit 1
+      fi
+      mv -f "$partial" "$final"
+    }
+
+    require_sidecar() {
+      local sha="$1" file="$2"
+      if [[ -f "$file" ]] && verify "$sha" "$file"; then
+        return 0
+      fi
+      echo "missing or mismatched sidecar: $file" >&2
+      exit 1
+    }
+
+    require_sidecar "${uncensoredMtpSha}" "${nemochonkMtpModel}"
+    require_sidecar "${uncensoredMmprojSha}" "${nemochonkMmproj}"
+
+    base="https://huggingface.co/${uncensoredRepo}/resolve/${uncensoredRev}"
+    fetch \
+      "${uncensoredShard1}" \
+      "${uncensoredShard1Sha}" \
+      "${toString uncensoredShard1Bytes}" \
+      "$base/MXFP4_MOE/${uncensoredShard1}" \
+      "${uncensoredQuantDir}"
+    fetch \
+      "${uncensoredShard2}" \
+      "${uncensoredShard2Sha}" \
+      "${toString uncensoredShard2Bytes}" \
+      "$base/MXFP4_MOE/${uncensoredShard2}" \
+      "${uncensoredQuantDir}"
   '';
 
   bashArgs = values: lib.concatMapStringsSep " " lib.escapeShellArg values;
@@ -503,6 +590,8 @@ in
         "d ${gufoModelsDir} 0750 ${gufoUser} ${gufoGroup} -"
         "d ${abliteratedDir} 0750 ${gufoUser} ${gufoGroup} -"
         "d ${abliteratedQuantDir} 0750 ${gufoUser} ${gufoGroup} -"
+        "d ${uncensoredDir} 0750 ${gufoUser} ${gufoGroup} -"
+        "d ${uncensoredQuantDir} 0750 ${gufoUser} ${gufoGroup} -"
       ];
 
       systemd.services.gufo-models = {
@@ -559,11 +648,37 @@ in
         };
       };
 
+      systemd.services.gufo-nemochonk-uncensored-models = {
+        description = "Fetch uncensored NemoChonk MXFP4 GGUF weights";
+        after = [
+          "network-online.target"
+          "gufo-models.service"
+        ];
+        wants = [
+          "network-online.target"
+          "gufo-models.service"
+        ];
+        wantedBy = [ "multi-user.target" ];
+        before = [
+          "gufo-models-prune.service"
+          "llama-swap.service"
+        ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          User = gufoUser;
+          Group = gufoGroup;
+          TimeoutStartSec = "infinity";
+          ExecStart = lib.escapeShellArgs [ uncensoredFetch ];
+        };
+      };
+
       systemd.services.gufo-models-prune = {
         description = "Prune unused gufo model weights";
         after = [
           "gufo-models.service"
           "gufo-abliterated-models.service"
+          "gufo-nemochonk-uncensored-models.service"
         ];
         wants = [ "gufo-models.service" ];
         wantedBy = [ "multi-user.target" ];
@@ -626,6 +741,17 @@ in
               };
               checkEndpoint = "/ready";
             };
+            ${uncensoredServedName} = {
+              cmd = gufoSwapCmd {
+                model = "${uncensoredQuantDir}/${uncensoredShard1}";
+                servedName = uncensoredServedName;
+                sessions = llmNemochonkSessions;
+                context = llmNemochonkContext;
+                mtpModel = nemochonkMtpModel;
+                mmproj = nemochonkMmproj;
+              };
+              checkEndpoint = "/ready";
+            };
             ${embeddingServedName} = {
               cmd = gufoAuxCmd {
                 modality = "embedding";
@@ -674,6 +800,7 @@ in
                     llmServedName
                     abliteratedServedName
                     nemochonkServedName
+                    uncensoredServedName
                   ];
                 };
                 aux = {
@@ -704,12 +831,14 @@ in
           "network-online.target"
           "gufo-models.service"
           "gufo-abliterated-models.service"
+          "gufo-nemochonk-uncensored-models.service"
           "gufo-models-prune.service"
         ];
         wants = [
           "network-online.target"
           "gufo-models.service"
           "gufo-abliterated-models.service"
+          "gufo-nemochonk-uncensored-models.service"
           "gufo-models-prune.service"
         ];
         environment = {
@@ -890,6 +1019,9 @@ in
         EnvironmentFile = [ config.sops.templates."huggingface.env".path ];
       };
       systemd.services.gufo-abliterated-models = {
+        EnvironmentFile = [ config.sops.templates."huggingface.env".path ];
+      };
+      systemd.services.gufo-nemochonk-uncensored-models = {
         EnvironmentFile = [ config.sops.templates."huggingface.env".path ];
       };
     })

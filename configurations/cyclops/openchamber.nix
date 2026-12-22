@@ -17,6 +17,8 @@ let
   abliteratedContext = 262144;
   nemochonkModelId = "NemoChonk-Nano-95B-A7B";
   nemochonkContext = 262144;
+  uncensoredModelId = "nemochonk-nano-95b-a7b-uncensored-mxfp4";
+  uncensoredContext = 262144;
   system = pkgs.stdenv.hostPlatform.system;
   qwenReasoning = effort: {
     reasoningEffort = effort;
@@ -71,6 +73,12 @@ let
         models.${nemochonkModelId} = {
           name = nemochonkModelId;
           limit.context = nemochonkContext;
+          settings = nemochonkReasoning "high";
+          variants = nemochonkVariants;
+        };
+        models.${uncensoredModelId} = {
+          name = uncensoredModelId;
+          limit.context = uncensoredContext;
           settings = nemochonkReasoning "high";
           variants = nemochonkVariants;
         };

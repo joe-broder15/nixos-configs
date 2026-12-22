@@ -28,6 +28,8 @@ let
   llmContext = aiStack.llmContext;
   nemochonkModel = "NemoChonk-Nano-95B-A7B";
   nemochonkContext = 262144;
+  uncensoredModel = "nemochonk-nano-95b-a7b-uncensored-mxfp4";
+  uncensoredContext = 262144;
   hermesPackage = hermesAgent.packages.${system}.messaging;
   hermesContainerHome = "/var/lib/hermes/home";
   hermesRuntimeDir = "/var/lib/hermes/bot-desktop-runtime";
@@ -159,6 +161,15 @@ let
           };
           settings = qwenReasoning "xhigh";
           variants = qwenVariants;
+        };
+        models.${uncensoredModel} = {
+          name = uncensoredModel;
+          limit = {
+            context = uncensoredContext;
+            output = 131072;
+          };
+          settings = qwenReasoning "high";
+          variants = nemochonkVariants;
         };
       };
     }
