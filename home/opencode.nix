@@ -38,7 +38,7 @@ in
           {
             name = "Qwen4-35B-A3B";
             limit = {
-              context = 524288;
+              context = 262144;
               output = 262144;
             };
             settings = reasoning "xhigh";
@@ -89,6 +89,31 @@ in
           in
           {
             name = "NemoChonk-Nano-95B-A7B";
+            limit = {
+              context = 262144;
+              output = 131072;
+            };
+            settings = reasoning "high";
+            variants =
+              map
+                (effort: {
+                  id = effort;
+                  settings = reasoning effort;
+                })
+                [
+                  "max"
+                  "high"
+                  "low"
+                ];
+          };
+        models."nemochonk-nano-95b-a7b-uncensored-mxfp4" =
+          let
+            reasoning = effort: {
+              reasoningEffort = effort;
+            };
+          in
+          {
+            name = "nemochonk-nano-95b-a7b-uncensored-mxfp4";
             limit = {
               context = 262144;
               output = 131072;
