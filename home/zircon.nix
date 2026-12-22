@@ -40,6 +40,7 @@
     grok-build
     grokBot
     code-cursor
+    pi-coding-agent
     gh
     gnomeExtensions.dash-to-panel
     tree
