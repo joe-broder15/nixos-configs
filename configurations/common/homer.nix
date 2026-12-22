@@ -57,12 +57,12 @@ in
           items = [
             {
               name = "AnimeZ";
-              icon = "fas fa-tv";
+              logo = "https://animez.to/favicons/apple-touch-icon.png";
               url = "https://animez.to";
             }
             {
               name = "proxybay";
-              icon = "fas fa-skull-crossbones";
+              logo = "https://piratebay-proxylist.com/assets/img/apple-touch-icon-114x114-precomposed.png";
               url = "https://piratebay-proxylist.com/";
             }
             {
@@ -72,7 +72,7 @@ in
             }
             {
               name = "Cursor";
-              icon = "fas fa-code";
+              logo = "https://cursor.com/marketing-static/icon-192x192-light.png";
               url = "https://cursor.com";
             }
             {

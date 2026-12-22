@@ -105,7 +105,7 @@ llama-swap listens on `0.0.0.0:8080`. The iptables firewall accepts new TCP conn
 
 | Service | Bind | Port | URL |
 | --- | --- | --- | --- |
-| llama-swap (chat and auxiliary models) | `0.0.0.0` | 8080 | `https://gufo.local.clubtropicalexcellent.vip` |
+| llama-swap (chat and auxiliary models) | `0.0.0.0` | 8080 | `https://llama-swap.local.clubtropicalexcellent.vip` |
 | Open WebUI | `127.0.0.1` | 8083 | `https://openwebui.local.clubtropicalexcellent.vip` |
 | SearXNG | `0.0.0.0` | 8888 | `https://searxng.local.clubtropicalexcellent.vip` |
 | ComfyUI | `127.0.0.1` | 8188 | `https://comfyui.local.clubtropicalexcellent.vip` |

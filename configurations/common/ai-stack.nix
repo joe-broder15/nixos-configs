@@ -823,7 +823,7 @@ in
       };
 
       services.nginx.virtualHosts = {
-        "gufo.${baseDomain}" = largeUploadProxy llmPort;
+        "llama-swap.${baseDomain}" = largeUploadProxy llmPort;
         "openwebui.${baseDomain}" = lib.recursiveUpdate (largeUploadProxy openWebuiPort) {
           locations."/ws/socket.io" = longLivedProxyLocation openWebuiPort;
         };
@@ -836,9 +836,9 @@ in
           icon = "fas fa-brain";
           items = [
             {
-              name = "Gufo";
-              icon = "fas fa-robot";
-              url = "https://gufo.${baseDomain}";
+              name = "llama swap";
+              logo = "https://raw.githubusercontent.com/mostlygeek/llama-swap/main/ui/public/web-app-manifest-512x512.png";
+              url = "https://llama-swap.${baseDomain}";
             }
             {
               name = "Open WebUI";
@@ -862,12 +862,12 @@ in
             }
             {
               name = "SillyTavern";
-              logo = logo "sillytavern";
+              logo = "https://raw.githubusercontent.com/SillyTavern/SillyTavern/release/public/img/apple-icon-512x512.png";
               url = "https://sillytavern.${baseDomain}";
             }
             {
               name = "Hermes";
-              icon = "fas fa-robot";
+              logo = "https://raw.githubusercontent.com/NousResearch/hermes-agent/v1.0.8/apps/desktop/assets/icon.png";
               url = "https://hermes.${baseDomain}";
             }
           ];
