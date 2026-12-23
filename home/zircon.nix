@@ -31,6 +31,7 @@
     nerd-fonts.gohufont
     nerd-fonts.fira-code
     discord
+    zoom-us
     signal-desktop
     protonmail-desktop
     proton-vpn
