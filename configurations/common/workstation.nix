@@ -14,6 +14,11 @@
     (import ./wireguard.nix { inherit secretKey; })
   ];
 
+  networking.networkmanager.settings.connectivity = {
+    enabled = true;
+    uri = "http://nmcheck.gnome.org/check_network_status.txt";
+  };
+
   services.xserver.enable = true;
   services.displayManager.gdm.enable = true;
   services.desktopManager.gnome.enable = true;
