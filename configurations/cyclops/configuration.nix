@@ -13,6 +13,7 @@
   ];
 
   networking.hostName = "cyclops";
+  services.aiStack.epigon.enable = true;
 
   services.tailscaleRoutes.enable = true;
 

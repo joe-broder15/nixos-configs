@@ -36,6 +36,7 @@ let
   gufoKeepCustomDirs = [
     "qwen4-35b-a3b-abliterated"
     uncensoredDirName
+    epigon.name
   ];
 
   llmModel = builtins.elemAt gufoKeepModelIds 0;
@@ -90,6 +91,12 @@ let
   uncensoredMtpSha = "634a6f417421b99bc16e02e1844e55b352406de3adbbd84e4df6fbb536ba69ce";
   uncensoredMmprojSha = "6bbdcc3e5c69bc909d19fbd9f7eaaf35096018354398ec723198d932b0b1087b";
   uncensoredServedName = "nemochonk-nano-95b-a7b-uncensored-mxfp4";
+
+  epigon = import ./epigon {
+    inherit pkgs gufoBin;
+    modelsDir = gufoModelsDir;
+    inherit (cfg.epigon) outputSha256;
+  };
 
   qwen3TtsRepo = "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice";
   qwen3TtsRev = "0c0e3051f131929182e2c023b9537f8b1c68adfe";
@@ -554,6 +561,15 @@ in
     '';
   };
 
+  options.services.aiStack.epigon = {
+    enable = lib.mkEnableOption "the manually prepared Epigon Alpha model on llama-swap";
+    outputSha256 = lib.mkOption {
+      type = lib.types.nullOr (lib.types.strMatching "[a-f0-9]{64}");
+      default = null;
+      description = "Expected SHA-256 of the converted model, once validated on Cyclops.";
+    };
+  };
+
   config = lib.mkMerge [
     {
       _module.args.aiStack = {
@@ -788,6 +804,11 @@ in
               checkEndpoint = "/ready";
               ttl = 0;
             };
+          } // lib.optionalAttrs cfg.epigon.enable {
+            ${epigon.name} = {
+              cmd = "${epigon.serve} \${PORT}";
+              checkEndpoint = "/ready";
+            };
           };
           routing = {
             router = {
@@ -801,7 +822,7 @@ in
                     abliteratedServedName
                     nemochonkServedName
                     uncensoredServedName
-                  ];
+                  ] ++ lib.optional cfg.epigon.enable epigon.name;
                 };
                 aux = {
                   swap = false;
@@ -1003,6 +1024,36 @@ in
         }
       ];
     }
+    (lib.mkIf cfg.epigon.enable {
+      systemd.timers.gufo-epigon-model = {
+        description = "Prepare Epigon Alpha in the background when weights are missing";
+        wantedBy = [ "timers.target" ];
+        unitConfig.ConditionPathExists = [
+          "|!${epigon.release}/model.gguf"
+          "|!${epigon.release}/model.sha256"
+        ];
+        timerConfig = {
+          OnActiveSec = "15s";
+          Unit = "gufo-epigon-model.service";
+        };
+      };
+
+      systemd.services.gufo-epigon-model = {
+        description = "Download and convert Epigon Alpha for Gufo";
+        after = [ "network-online.target" ];
+        wants = [ "network-online.target" ];
+        restartIfChanged = false;
+        serviceConfig = {
+          Type = "oneshot";
+          User = gufoUser;
+          Group = gufoGroup;
+          UMask = "0027";
+          TimeoutStartSec = "infinity";
+          ExecStart = lib.getExe epigon.prepare;
+        };
+      };
+    })
+
     (lib.mkIf (cfg.hfTokenKey != null) {
       sops.secrets.${cfg.hfTokenKey} = { };
       users.groups.gufo-hf = { };
