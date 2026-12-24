@@ -50,6 +50,7 @@
     gparted
     popsicle
     htop
+    python3
     emacs
   ];
 
