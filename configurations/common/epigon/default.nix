@@ -21,7 +21,7 @@ let
   release = "${directory}/converted-${recipe}";
 in
 {
-  inherit name;
+  inherit name release;
   prepare = pkgs.writeShellApplication {
     name = "gufo-epigon-prepare";
     runtimeInputs = [
