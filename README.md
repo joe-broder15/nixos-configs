@@ -88,15 +88,15 @@ cyclops AI UIs use the same domain:
 ### Epigon Alpha on Cyclops
 
 Cyclops lists `epigon-alpha` in llama-swap alongside the existing models. It does
-not replace the default model or start a model download at boot or rebuild.
-If you already prepared Epigon, changing the context window reuses the same
-converted file. For first-time preparation, allow at least 117 GB free under
-`/var/lib/gufo/models`. The CPU conversion may take a while.
+not replace the default model. On hosts with `services.aiStack.epigon.enable`,
+a systemd timer starts preparation in the background after activation or boot
+if the converted model or its checksum is missing. Existing models can start
+without waiting. Epigon itself is usable after preparation finishes.
 
-```sh
-sudo systemctl start --no-block gufo-epigon-model.service
-journalctl -fu gufo-epigon-model.service
-```
+Already-prepared weights are reused. For first-time preparation, allow at
+least 117 GB free under `/var/lib/gufo/models`. Follow progress with
+`journalctl -fu gufo-epigon-model.service`. To retry a failed run or verify an
+existing conversion, use `sudo systemctl start --no-block gufo-epigon-model.service`.
 
 When the unit finishes, try a text request through the existing endpoint:
 
