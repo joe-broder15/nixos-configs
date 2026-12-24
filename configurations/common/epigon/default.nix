@@ -6,6 +6,7 @@
 }:
 let
   name = "epigon-alpha";
+  context = 262144;
   directory = "${modelsDir}/${name}";
   repo = "Provider/NemoChonk-Nano-95B-A7B-Uncensored-Epigon-Delphinus-Alpha-RPG-GameMaster-GGUF";
   revision = "8bef0d78f091a7021014c3053ff5c4a77bd4ea05";
@@ -21,7 +22,7 @@ let
   release = "${directory}/converted-${recipe}";
 in
 {
-  inherit name release;
+  inherit name release context;
   prepare = pkgs.writeShellApplication {
     name = "gufo-epigon-prepare";
     runtimeInputs = [
@@ -51,6 +52,6 @@ in
     fi
     exec ${gufoBin} serve --host 127.0.0.1 --port "$1" llm \
       --model "${release}/model.gguf" --served-model-name "${name}" \
-      --sessions 1 --context 262144 --speculative off --reasoning-effort low
+      --sessions 1 --context ${toString context} --speculative off --reasoning-effort low
   '';
 }
