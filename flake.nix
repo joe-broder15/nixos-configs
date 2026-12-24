@@ -25,7 +25,19 @@
       url = "github:openchamber/openchamber/v2.8.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    gufo.url = "github:gufo-org/gufo/v0.44.0";
+    gufo.url = "github:gufo-org/gufo/bbb547b639095ae6a9ea8368950bafd4ad7efba6";
+    gufo-glimmer = {
+      url = "github:gufo-org/gufo/e9410e0c75839786e7c9e194cc5f345b473b94ec";
+      inputs.audio-cpp.follows = "gufo/audio-cpp";
+      inputs.donnerkeule.follows = "gufo/donnerkeule";
+      inputs.nixpkgs.follows = "gufo/nixpkgs";
+      inputs.nixpkgs-rocm10.follows = "gufo/nixpkgs-rocm10";
+      inputs.rust-overlay.follows = "gufo/rust-overlay";
+    };
+    muse-glimmer = {
+      url = "github:mecattaf/muse-glimmer-gufo-extension/0d2c869a340f5b42c1cb808a8da3defaa659b69a";
+      flake = false;
+    };
     hermes-agent.url = "github:NousResearch/hermes-agent/v1.0.8";
   };
 
@@ -98,6 +110,10 @@
         specialArgs.openchamber = inputs.openchamber;
         specialArgs.gufo = inputs.gufo;
         specialArgs.hermesAgent = inputs.hermes-agent;
+        specialArgs.glimmer = {
+          host = inputs.gufo-glimmer;
+          source = inputs.muse-glimmer;
+        };
       };
 
       nixosConfigurations.thinkpad = mkHost {

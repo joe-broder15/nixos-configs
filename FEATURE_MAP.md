@@ -13,7 +13,7 @@
 |---|---|---|---|---|
 |`nixosConfigurations.homelab-proxmox`|`configurations/homelab/configuration.nix`|`hardware/homelab-proxmox.nix`|`configurations/common/server.nix`|none|
 |`nixosConfigurations.homelab-proxmox`|||`configurations/common/server-wireguard.nix`| |
-|`nixosConfigurations.cyclops`|`configurations/cyclops/configuration.nix`|`hardware/cyclops.nix`|`configurations/common/server.nix`|openchamber gufo hermesAgent|
+|`nixosConfigurations.cyclops`|`configurations/cyclops/configuration.nix`|`hardware/cyclops.nix`|`configurations/common/server.nix`|openchamber gufo glimmer hermesAgent|
 |`nixosConfigurations.cyclops`|||`configurations/common/server-wireguard.nix`| |
 |`nixosConfigurations.cyclops`|||`configurations/common/ai-stack.nix` `configurations/common/tailscale.nix` `configurations/cyclops/comfyui.nix`| |
 |`nixosConfigurations.cyclops`|||`configurations/cyclops/comfy-cli.nix` `configurations/cyclops/openchamber.nix` `configurations/cyclops/sillytavern.nix`| |

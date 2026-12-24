@@ -4,6 +4,7 @@
   pkgs,
   baseDomain,
   gufo,
+  glimmer,
   longLivedProxy,
   longLivedProxyLocation,
   ...
@@ -15,6 +16,33 @@ let
   gufoSystem = pkgs.stdenv.hostPlatform.system;
   gufoPkg = gufo.packages.${gufoSystem}.release;
   gufoBin = "${gufoPkg}/bin/gufo";
+  glimmerSdk = glimmer.host.packages.${gufoSystem}.release-sdk;
+  glimmerBin = "${glimmerSdk}/bin/gufo";
+  glimmerCargoDeps = pkgs.rustPlatform.importCargoLock {
+    lockFile = "${glimmer.source}/src/muse_glimmer/tokenizer-rs/Cargo.lock";
+  };
+  glimmerModules = pkgs.runCommand "gufo-muse-glimmer-modules" {
+    nativeBuildInputs = [
+      pkgs.cargo
+      pkgs.rustc
+    ];
+  } ''
+    export HOME="$TMPDIR"
+    export CARGO_HOME="$TMPDIR/cargo"
+    export GUFO_EXTENSIONS_DIR="$out"
+    mkdir -p "$CARGO_HOME"
+    substitute ${glimmerCargoDeps}/.cargo/config.toml "$CARGO_HOME/config.toml" \
+      --replace-fail 'directory = "cargo-vendor-dir"' 'directory = "${glimmerCargoDeps}"'
+    ${glimmerBin} extension install ${glimmer.source} --yes
+    ${glimmerBin} extension list
+    rm -f "$out/.lock"
+  '';
+  glimmerExe = pkgs.writeShellScript "gufo-glimmer" ''
+    export GUFO_EXTENSIONS_DIR=${glimmerModules}
+    exec ${glimmerBin} "$@"
+  '';
+  glimmerModel = "muse-glimmer-1.5-30b-int4-q4-k";
+  glimmerServedName = "Muse-Glimmer-1.5-30B";
 
   gufoUser = "gufo";
   gufoGroup = "gufo";
@@ -312,7 +340,7 @@ let
     }:$PATH
     models_dir="''${GUFO_MODELS_DIR:-${gufoModelsDir}}"
     gufo_bin="''${GUFO_BIN:-${gufoBin}}"
-    keep_models=(${bashArgs gufoKeepModelIds})
+    keep_models=(${bashArgs (gufoKeepModelIds ++ [ glimmerModel ])})
     keep_custom=(${bashArgs gufoKeepCustomDirs})
     reserved=(blobs downloads installed.json)
 
@@ -522,6 +550,13 @@ let
         "xhigh"
       ]
     );
+  glimmerSwap = pkgs.writeShellScript "gufo-glimmer-swap" ''
+    set -eu
+    ${glimmerExe} model install ${glimmerModel}
+    exec ${glimmerExe} serve --host 127.0.0.1 --port "$1" llm \
+      --model ${glimmerModel} --served-model-name ${glimmerServedName} \
+      --sessions 1 --muse-ctx 8192 --speculative dflash2 --muse-draft-max 4
+  '';
   gufoAuxCmd =
     {
       modality,
@@ -673,6 +708,26 @@ in
         };
       };
 
+      systemd.services.gufo-glimmer-models = {
+        description = "Prefetch Muse Glimmer weights for llama-swap";
+        after = [
+          "network-online.target"
+          "gufo-models-prune.service"
+        ];
+        wants = [ "network-online.target" ];
+        environment = {
+          HOME = gufoStateDir;
+          GUFO_MODELS_DIR = gufoModelsDir;
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          User = gufoUser;
+          Group = gufoGroup;
+          TimeoutStartSec = "infinity";
+          ExecStart = "${glimmerExe} model install ${glimmerModel}";
+        };
+      };
+
       systemd.services.gufo-models-prune = {
         description = "Prune unused gufo model weights";
         after = [
@@ -686,7 +741,7 @@ in
           "llama-swap.service"
         ];
         restartTriggers = [
-          (builtins.toJSON gufoKeepModelIds)
+          (builtins.toJSON (gufoKeepModelIds ++ [ glimmerModel ]))
           (builtins.toJSON gufoKeepCustomDirs)
         ];
         environment = {
@@ -752,6 +807,10 @@ in
               };
               checkEndpoint = "/ready";
             };
+            ${glimmerServedName} = {
+              cmd = "${glimmerSwap} \${PORT}";
+              checkEndpoint = "/ready";
+            };
             ${embeddingServedName} = {
               cmd = gufoAuxCmd {
                 modality = "embedding";
@@ -801,6 +860,7 @@ in
                     abliteratedServedName
                     nemochonkServedName
                     uncensoredServedName
+                    glimmerServedName
                   ];
                 };
                 aux = {

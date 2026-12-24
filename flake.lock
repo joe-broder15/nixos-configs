@@ -138,17 +138,55 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1797792271,
-        "narHash": "sha256-ZHIIlpIsrcA4giTbzAW+qUxEqQe8Fa0x7J0Td7EDMJo=",
+        "lastModified": 1797805401,
+        "narHash": "sha256-EmDaBXPSDb/Fw91RUnqobAr/YkLm8HJsuyEoGCG8S1g=",
         "owner": "gufo-org",
         "repo": "gufo",
-        "rev": "6162ae2b8e6a1368fa421eddf60ecca300c2869d",
+        "rev": "bbb547b639095ae6a9ea8368950bafd4ad7efba6",
         "type": "github"
       },
       "original": {
         "owner": "gufo-org",
-        "ref": "v0.44.0",
         "repo": "gufo",
+        "rev": "bbb547b639095ae6a9ea8368950bafd4ad7efba6",
+        "type": "github"
+      }
+    },
+    "gufo-glimmer": {
+      "inputs": {
+        "audio-cpp": [
+          "gufo",
+          "audio-cpp"
+        ],
+        "donnerkeule": [
+          "gufo",
+          "donnerkeule"
+        ],
+        "nixpkgs": [
+          "gufo",
+          "nixpkgs"
+        ],
+        "nixpkgs-rocm10": [
+          "gufo",
+          "nixpkgs-rocm10"
+        ],
+        "rust-overlay": [
+          "gufo",
+          "rust-overlay"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797683191,
+        "narHash": "sha256-4ecM4yMy8YQ0+r7za1EtMqoKjmwD453ht3dtagDEofM=",
+        "owner": "gufo-org",
+        "repo": "gufo",
+        "rev": "e9410e0c75839786e7c9e194cc5f345b473b94ec",
+        "type": "github"
+      },
+      "original": {
+        "owner": "gufo-org",
+        "repo": "gufo",
+        "rev": "e9410e0c75839786e7c9e194cc5f345b473b94ec",
         "type": "github"
       }
     },
@@ -214,6 +252,23 @@
       "original": {
         "owner": "nix-community",
         "repo": "home-manager",
+        "type": "github"
+      }
+    },
+    "muse-glimmer": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797685163,
+        "narHash": "sha256-6sHMPYjHno8n3BCBkAdhHIEULWxiSGy/xhMhO01MUvo=",
+        "owner": "mecattaf",
+        "repo": "muse-glimmer-gufo-extension",
+        "rev": "0d2c869a340f5b42c1cb808a8da3defaa659b69a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mecattaf",
+        "repo": "muse-glimmer-gufo-extension",
+        "rev": "0d2c869a340f5b42c1cb808a8da3defaa659b69a",
         "type": "github"
       }
     },
@@ -409,8 +464,10 @@
       "inputs": {
         "grok-bot": "grok-bot",
         "gufo": "gufo",
+        "gufo-glimmer": "gufo-glimmer",
         "hermes-agent": "hermes-agent",
         "home-manager": "home-manager_2",
+        "muse-glimmer": "muse-glimmer",
         "nixpkgs": "nixpkgs_3",
         "nixpkgs-brave": "nixpkgs-brave",
         "openchamber": "openchamber",
