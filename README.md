@@ -84,3 +84,33 @@ Shared server UIs use `https://<name>.local.clubtropicalexcellent.vip`:
 cyclops AI UIs use the same domain:
 
 - llama-swap, Open WebUI, SearXNG, ComfyUI, OpenChamber, SillyTavern, Hermes
+
+### Epigon Alpha on Cyclops (experimental)
+
+Cyclops lists `epigon-alpha` in llama-swap alongside the existing models. It does
+not replace the default model or start a model download at boot or rebuild.
+Allow at least 117 GB free under `/var/lib/gufo/models` for the pinned source,
+the converted GGUF and headroom. The CPU conversion may take a while.
+
+```sh
+sudo systemctl start --no-block gufo-epigon-model.service
+journalctl -fu gufo-epigon-model.service
+```
+
+When the unit finishes, try a text request through the existing endpoint:
+
+```sh
+curl -fsS http://127.0.0.1:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"epigon-alpha","messages":[{"role":"user","content":"Describe an abandoned lighthouse in two sentences."}],"reasoning_effort":"low","max_tokens":512}'
+```
+
+It starts with 8K context and one session, with drafting and vision off. The
+unit verifies the upstream SHA-256, converts just the required tensor types, and
+validates the resulting header before publishing it. After a successful Gufo
+smoke test, set `services.aiStack.epigon.outputSha256` to the hash printed in
+the journal and rerun the preparation unit to verify the existing output.
+The converted file and source are retained under
+`/var/lib/gufo/models/epigon-alpha` even if the model is disabled; remove them
+manually only when the model is not in use. No changes are needed in Open Dungeon
+apart from selecting the new model after preparation.

@@ -43,6 +43,11 @@
 |Crypto|`configurations/common/crypto.nix`|`sops.age.sshKeyPaths`|
 |Desktop NVIDIA|`configurations/desktop/configuration.nix`|`hardware.nvidia`|
 |Domain|`configurations/common/domain.nix`|`baseDomain`|
+|Epigon Alpha conversion|`configurations/common/epigon/prepare.sh`|`EPIGON_QUANTIZER`|
+|Epigon Alpha model|`configurations/common/epigon/default.nix`|`epigon-alpha`|
+|Epigon Alpha quantizer|`configurations/common/epigon/quantizer.nix`|`llama-quantize`|
+|Epigon Alpha tensor map|`configurations/common/epigon/tensor-types.txt`|`token_embd`|
+|Epigon Alpha verification|`configurations/common/epigon/verify-gguf.py`|`verify`|
 |Firefox|`configurations/thinkpad/configuration.nix`|`programs.firefox.enable`|
 |Flake|`flake.nix`|`mkHost`|
 |GTK|`home/gtk.nix`|`cursorTheme`|
