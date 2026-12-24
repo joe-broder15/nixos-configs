@@ -108,9 +108,14 @@ curl -fsS http://127.0.0.1:8080/v1/chat/completions \
 
 Epigon serves a **256K (262,144-token) context window** in one session, with
 drafting and vision off. That limit is shared by the prompt and output. After
-activation, refresh the provider’s model list in Open Dungeon. If llama-swap
-does not report `context_length` for Epigon, the app uses its configured
-fallback. For a host-level check, start with the short request above, then
+activation, refresh the provider’s model list in Open Dungeon. llama-swap
+advertises the same limit in `/v1/models` even before Epigon is loaded:
+
+```sh
+curl -fsS http://127.0.0.1:8080/v1/models | jq '.data[] | select(.id == "epigon-alpha") | .context_length'
+```
+
+For a host-level check, start with the short request above, then
 try a long test request with room left for output and check prompt usage and
 memory pressure on Cyclops before calling the full window validated.
 
