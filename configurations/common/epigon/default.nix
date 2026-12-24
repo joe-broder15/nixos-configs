@@ -51,6 +51,6 @@ in
     fi
     exec ${gufoBin} serve --host 127.0.0.1 --port "$1" llm \
       --model "${release}/model.gguf" --served-model-name "${name}" \
-      --sessions 1 --context 8192 --speculative off --reasoning-effort low
+      --sessions 1 --context 262144 --speculative off --reasoning-effort low
   '';
 }
