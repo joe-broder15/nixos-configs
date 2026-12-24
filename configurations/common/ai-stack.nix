@@ -1025,6 +1025,19 @@ in
       ];
     }
     (lib.mkIf cfg.epigon.enable {
+      systemd.timers.gufo-epigon-model = {
+        description = "Prepare Epigon Alpha in the background when weights are missing";
+        wantedBy = [ "timers.target" ];
+        unitConfig.ConditionPathExists = [
+          "|!${epigon.release}/model.gguf"
+          "|!${epigon.release}/model.sha256"
+        ];
+        timerConfig = {
+          OnActiveSec = "15s";
+          Unit = "gufo-epigon-model.service";
+        };
+      };
+
       systemd.services.gufo-epigon-model = {
         description = "Download and convert Epigon Alpha for Gufo";
         after = [ "network-online.target" ];
