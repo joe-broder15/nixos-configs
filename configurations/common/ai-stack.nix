@@ -808,6 +808,7 @@ in
             ${epigon.name} = {
               cmd = "${epigon.serve} \${PORT}";
               checkEndpoint = "/ready";
+              capabilities.context = epigon.context;
             };
           };
           routing = {
