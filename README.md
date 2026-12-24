@@ -85,12 +85,13 @@ cyclops AI UIs use the same domain:
 
 - llama-swap, Open WebUI, SearXNG, ComfyUI, OpenChamber, SillyTavern, Hermes
 
-### Epigon Alpha on Cyclops (experimental)
+### Epigon Alpha on Cyclops
 
 Cyclops lists `epigon-alpha` in llama-swap alongside the existing models. It does
 not replace the default model or start a model download at boot or rebuild.
-Allow at least 117 GB free under `/var/lib/gufo/models` for the pinned source,
-the converted GGUF and headroom. The CPU conversion may take a while.
+If you already prepared Epigon, changing the context window reuses the same
+converted file. For first-time preparation, allow at least 117 GB free under
+`/var/lib/gufo/models`. The CPU conversion may take a while.
 
 ```sh
 sudo systemctl start --no-block gufo-epigon-model.service
@@ -105,8 +106,15 @@ curl -fsS http://127.0.0.1:8080/v1/chat/completions \
   -d '{"model":"epigon-alpha","messages":[{"role":"user","content":"Describe an abandoned lighthouse in two sentences."}],"reasoning_effort":"low","max_tokens":512}'
 ```
 
-It starts with 8K context and one session, with drafting and vision off. The
-unit verifies the upstream SHA-256, converts just the required tensor types, and
+Epigon serves a **256K (262,144-token) context window** in one session, with
+drafting and vision off. That limit is shared by the prompt and output. After
+activation, refresh the provider’s model list in Open Dungeon. If llama-swap
+does not report `context_length` for Epigon, the app uses its configured
+fallback. For a host-level check, start with the short request above, then
+try a long test request with room left for output and check prompt usage and
+memory pressure on Cyclops before calling the full window validated.
+
+The preparation unit verifies the upstream SHA-256, converts just the required tensor types, and
 validates the resulting header before publishing it. After a successful Gufo
 smoke test, set `services.aiStack.epigon.outputSha256` to the hash printed in
 the journal and rerun the preparation unit to verify the existing output.
