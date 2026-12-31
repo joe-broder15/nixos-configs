@@ -127,3 +127,37 @@ The converted file and source are retained under
 `/var/lib/gufo/models/epigon-alpha` even if the model is disabled; remove them
 manually only when the model is not in use. No changes are needed in Open Dungeon
 apart from selecting the new model after preparation.
+
+### Muse Glimmer 1.5 on Cyclops
+
+Cyclops now exposes `Muse-Glimmer-1.5-30B` through its existing llama-swap
+endpoint (port 8080), in the exclusive LLM group. The default remains Qwen4.
+The reviewed `muse_glimmer` v0.6.1 extension is built as a module against the
+existing Gufo 0.44.0 release SDK, without changing the Gufo pin. Native Meta
+INT4 weights include vision; the matching INT4 DFlash2 assistant is used for
+speculative decoding. This configuration exposes 262,144 context tokens and
+one concurrent generation session.
+
+As with Epigon, a systemd timer fetches the pinned weights in the background
+on activation or boot if any required file is missing. Allow at least 20 GB
+of free disk space beneath `/var/lib/gufo/glimmer`. Downloads are resumable,
+checksummed and reused; they are separate from the Gufo model-prune directory.
+Existing models do not wait for Glimmer's downloads. Monitor or retry with:
+
+```sh
+journalctl -fu gufo-glimmer-models.service
+sudo systemctl start --no-block gufo-glimmer-models.service
+```
+
+After preparation succeeds, verify discovery and generation through llama-swap:
+
+```sh
+curl -fsS http://127.0.0.1:8080/v1/models | jq '.data[] | select(.id == "Muse-Glimmer-1.5-30B")'
+curl -fsS http://127.0.0.1:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"Muse-Glimmer-1.5-30B","messages":[{"role":"user","content":"Describe a floating crystal palace in two sentences."}],"reasoning_effort":"low","max_tokens":512}'
+```
+
+Live GPU, vision, drafting and near-256K context behavior must still be checked
+on Cyclops. If rollback disables Glimmer, the revision-pinned downloaded files
+remain on disk for reuse; delete them manually only when no model is using them.
