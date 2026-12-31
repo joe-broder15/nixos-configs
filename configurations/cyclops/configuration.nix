@@ -14,6 +14,7 @@
 
   networking.hostName = "cyclops";
   services.aiStack.epigon.enable = true;
+  services.aiStack.glimmer.enable = true;
 
   services.tailscaleRoutes.enable = true;
 
